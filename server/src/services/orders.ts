@@ -218,3 +218,13 @@ export async function cancelOrder(userId: string, orderId: string): Promise<Resu
     client.release();
   }
 }
+/** The user's most recent orders (newest first), each synced to its time-derived status. */
+export async function listOrders(userId: string, limit = 20): Promise<Result<OrderView[]>> {
+  const rows = (await pool.query(
+    `SELECT o.*, r.name AS restaurant_name,
+            EXTRACT(EPOCH FROM (now() - o.created_at))::float8 AS elapsed_seconds
+       FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+      WHERE o.user_id = $1 ORDER BY o.created_at DESC LIMIT $2`,
+    [userId, Math.min(Math.max(limit, 1), 50)])).rows;
+  return ok(await Promise.all(rows.map((r) => syncAndBuild(pool, r))));
+}

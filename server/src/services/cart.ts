@@ -174,3 +174,19 @@ export function clearCart(userId: string): Promise<Result<CartView>> {
     return ok(toCartView(await loadCart(client, user)));
   });
 }
+/**
+ * Single entry point for conversational edits (used by the MCP add_to_cart tool).
+ *  - replace=false, quantity > 0: add that many; quantity < 0: remove that many; quantity = 0: remove the line.
+ *  - replace=true: set the absolute quantity ("make it two"); 0 removes the line.
+ * Adding or raising a quantity always goes through the diet/allergen/open-restaurant guardrails.
+ */
+export async function changeCartItem(userId: string, dishId: string, quantity: number, replace = false): Promise<Result<CartView>> {
+  if (!Number.isInteger(quantity)) return fail("INVALID_INPUT", "quantity must be an integer.");
+  const id = dishId.trim().toUpperCase();
+  const cart = await viewCart(userId);
+  if (!cart.ok) return cart;
+  const have = cart.data.items.find((i) => i.id === id)?.qty ?? 0;
+  const target = Math.max(0, replace ? quantity : quantity === 0 ? 0 : have + quantity);
+  if (target === 0) return have === 0 ? fail("ITEM_NOT_IN_CART", `Dish ${id} is not in the cart.`) : removeFromCart(userId, id);
+  return have === 0 ? addToCart(userId, id, target) : updateCartItem(userId, id, target);
+}
