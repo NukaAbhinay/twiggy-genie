@@ -1,0 +1,95 @@
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "Chennai"] as const;
+export const DIETS = [
+  { value: "veg", label: "Vegetarian" },
+  { value: "jain", label: "Jain" },
+  { value: "eggetarian", label: "Eggetarian" },
+  { value: "nonveg", label: "Non-veg" },
+] as const;
+export const ALLERGENS = ["gluten", "tree_nut", "peanut", "soy", "dairy", "egg", "shellfish"] as const;
+export const allergenLabel = (a: string) => a.replace("_", " ");
+
+export interface User {
+  id: string;
+  email: string | null;
+  name: string | null;
+  address: string | null;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  diet: "veg" | "jain" | "eggetarian" | "nonveg";
+  allergens: string[];
+  default_budget: number | null;
+}
+
+export interface CartItem { id: string; name: string; qty: number; unit_price: number; line_total: number; veg_type: string; allergens: string[] }
+export interface Cart {
+  restaurant: { id: string; name: string; is_open: boolean } | null;
+  items: CartItem[];
+  item_count: number;
+  total_inr: number;
+  eta_minutes: number | null;
+  requires_high_value_confirm: boolean;
+}
+export interface OrderView {
+  order_id: string;
+  status: "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+  is_final: boolean;
+  restaurant_name: string;
+  items: { dish_id: string; name: string; qty: number; unit_price: number }[];
+  total_inr: number;
+  eta_minutes: number;
+  delivery_address: string;
+  created_at: string;
+}
+
+const KEY = "twiggy_token";
+export const tokenStore = {
+  get: () => (typeof window === "undefined" ? null : window.localStorage.getItem(KEY)),
+  set: (t: string) => window.localStorage.setItem(KEY, t),
+  clear: () => window.localStorage.removeItem(KEY),
+};
+
+export class ApiError extends Error {
+  constructor(message: string, public status: number) { super(message); }
+}
+
+/** Fetch helper for the Twiggy server. Normalizes the server's several error shapes into one message. */
+export async function api<T>(path: string, opts: { token?: string | null; method?: string; body?: unknown } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: opts.method ?? "GET",
+      headers: {
+        ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+        ...(opts.token ? { Authorization: `Bearer ${opts.token}` } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(`Cannot reach the Twiggy server at ${API_URL}. Is it running?`, 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = (data as any)?.error;
+    const msg =
+      typeof e === "string"
+        ? ((data as any).issues?.map((i: any) => `${i.path}: ${i.message}`).join("; ") || e.replace(/_/g, " "))
+        : e?.message ?? `Request failed (${res.status})`;
+    throw new ApiError(msg, res.status);
+  }
+  return data as T;
+}
+
+export const PERSONAS = [
+  { key: "veg-peanut", emoji: "🥗", title: "Veg + Peanut allergy", sub: "Bengaluru", body: { diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 } },
+  { key: "jain", emoji: "🪷", title: "Jain", sub: "Mumbai", body: { diet: "jain", allergens: [], city: "Mumbai", budget: 400 } },
+  { key: "nonveg-shellfish", emoji: "🍗", title: "Non-veg + Shellfish allergy", sub: "Chennai", body: { diet: "nonveg", allergens: ["shellfish"], city: "Chennai", budget: 700 } },
+] as const;
+
+export async function loginWithPersona(body: (typeof PERSONAS)[number]["body"]) {
+  const { token } = await api<{ token: string }>("/api/eval/token", { method: "POST", body });
+  const { user } = await api<{ user: User }>("/api/profile", { token });
+  return { token, user };
+}
