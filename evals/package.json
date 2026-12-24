@@ -1,0 +1,11 @@
+{
+  "name": "twiggy-genie-evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preeval": "node link-deps.mjs",
+    "eval": "node ../server/node_modules/tsx/dist/cli.mjs run_evals.ts",
+    "pretypecheck": "node link-deps.mjs",
+    "typecheck": "node ../web/node_modules/typescript/bin/tsc --noEmit"
+  }
+}
