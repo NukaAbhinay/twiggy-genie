@@ -2,6 +2,7 @@
 
 import { Flame, FlaskConical, Loader2, MessageCircle, Mic, ShoppingBag, Store } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ActiveOrderPill } from "@/components/ActiveOrderPill";
 import { AgentModeOverlay } from "@/components/AgentModeOverlay";
 import { AuthScreen } from "@/components/AuthScreen";
 import { BrowseTab } from "@/components/BrowseTab";
@@ -192,6 +193,7 @@ export default function Home() {
             )}
           </main>
 
+          <ActiveOrderPill token={session.token} refreshKey={refreshKey} onOrderChange={refresh} hasCartBar={itemCount > 0} />
           <CartBar cart={cart} onOpen={() => setCartOpen(true)} />
           <CartSheet open={cartOpen} onClose={() => setCartOpen(false)}>{sidebar}</CartSheet>
 
