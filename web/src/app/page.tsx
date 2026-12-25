@@ -294,7 +294,7 @@ export default function Home() {
             </nav>
           </header>
 
-          <main className={`min-h-0 min-w-0 flex-1 overflow-hidden ${itemCount > 0 ? "pb-20" : ""}`}>
+          <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <div className="h-full min-h-0 min-w-0 overflow-hidden">
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
