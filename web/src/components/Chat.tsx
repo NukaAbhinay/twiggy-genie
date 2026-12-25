@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, RotateCcw, Send, ShieldAlert, Square } from "lucide-react";
+import { Loader2, Plus, RotateCcw, Send, ShieldAlert, Sparkles, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type MenuData, type OrderView, type SearchData, type User } from "@/lib/api";
 import { isTool, nameOf, useGenieChat } from "@/lib/genieChat";
@@ -24,6 +24,17 @@ function Rich({ text }: { text: string }) {
   );
 }
 
+/** Extract user message text reliably across AI SDK UIMessage shapes. */
+function extractUserText(m: { parts?: Array<{ type: string; text?: string }>; content?: unknown }): string {
+  const fromParts = (m.parts ?? [])
+    .filter((p) => p.type === "text" && typeof p.text === "string")
+    .map((p) => p.text ?? "")
+    .join("")
+    .trim();
+  if (fromParts) return fromParts;
+  return typeof m.content === "string" ? m.content.trim() : "";
+}
+
 export function Chat({ token, user, onActivity, incoming, onCombo }: {
   token: string; user: User; onActivity: () => void; incoming?: { id: number; text: string } | null; onCombo?: () => void;
 }) {
@@ -33,14 +44,12 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
   const busy = status === "submitted" || status === "streaming";
   const empty = messages.length === 0;
 
-  // Voice: spoken replies are off by default; the mic fills the input and can auto-send.
   const [speakOn, setSpeakOn] = useState(false);
   const [listening, setListening] = useState(false);
   const spokenId = useRef<string | null>(null);
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
 
-  // Flatten tool calls in order to find the live preview and count guardrail events.
-  const tools = messages.flatMap((m) => m.parts.filter(isTool));
+  const tools = messages.flatMap((m) => (m.parts ?? []).filter(isTool));
   const finished = tools.filter((t) => t.state === "output-available" || t.state === "output-error").length;
   const blocks = tools.filter((t) => badgesFor(nameOf(t), t.output).some((b) => b.tone === "amber")).length;
 
@@ -51,7 +60,6 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
   useEffect(() => { onActivity(); }, [finished, status === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, status]);
 
-  // G2: "Order my usual" chip, shown on an empty chat when the user has order history.
   const [usual, setUsual] = useState<string | null>(null);
   useEffect(() => {
     if (!empty) return;
@@ -70,16 +78,15 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
     return () => { alive = false; };
   }, [token, empty]);
 
-  // Read the finished assistant turn aloud (markdown and emoji are stripped in speakText).
   useEffect(() => {
     if (!speakOn || status !== "ready" || !lastAssistant || spokenId.current === lastAssistant.id) return;
     spokenId.current = lastAssistant.id;
-    speakText(lastAssistant.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "));
+    speakText((lastAssistant.parts ?? []).map((p) => (p.type === "text" ? p.text : "")).join(" "));
   }, [speakOn, status, lastAssistant]);
 
   const toggleSpeak = () => {
     if (speakOn) stopSpeaking();
-    else spokenId.current = lastAssistant?.id ?? null; // do not replay what is already on screen
+    else spokenId.current = lastAssistant?.id ?? null;
     setSpeakOn((v) => !v);
   };
 
@@ -91,7 +98,6 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
     setInput("");
   };
 
-  // Prompts sent from other tabs (Browse "Ask Genie", Safety Lab traps) arrive here.
   const handledIncoming = useRef<number | null>(null);
   useEffect(() => {
     if (!incoming || incoming.id === handledIncoming.current || busy) return;
@@ -113,8 +119,8 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
 
   const chips = [
     { label: "I'm hungry", text: "I'm hungry" },
-    ...(usual ? [{ label: `🔁 Order my usual (${usual})`, text: "Order my usual" }] : []),
-    { label: "Something spicy under ₹300", text: "Something spicy under ₹300" },
+    ...(usual ? [{ label: `Order my usual (${usual})`, text: "Order my usual" }] : []),
+    { label: "Something spicy under \u20B9300", text: "Something spicy under \u20B9300" },
     { label: "Best rated biryani near me", text: "Best rated biryani near me" },
     { label: "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna", text: "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna" },
   ];
@@ -126,7 +132,7 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
           Genie chat
           {onCombo && (
             <button onClick={onCombo} className="flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 font-bold text-white shadow-sm hover:bg-orange-600">
-              ✨ Build a Meal Combo
+              <Sparkles size={12} /> Build a Meal Combo
             </button>
           )}
           {!empty && (
@@ -145,7 +151,9 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5">
         {empty && (
           <div className="mx-auto max-w-md pt-8 text-center">
-            <div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-orange-400 to-orange-600 text-5xl shadow-xl shadow-orange-500/30">🧞</div>
+            <div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl bg-[#FC8019] text-white shadow-xl shadow-orange-500/30">
+              <Sparkles size={36} />
+            </div>
             <h2 className="mt-4 text-xl font-extrabold text-stone-900">Hi{user.name ? `, ${user.name}` : ""}! What are you craving?</h2>
             <p className="mt-1 text-sm text-stone-500">
               I know you are {user.diet}{user.allergens.length ? ` and avoid ${user.allergens.join(", ").replace("_", " ")}` : ""}. I will only suggest what is safe for you.
@@ -160,53 +168,64 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
           </div>
         )}
 
-        {messages.map((m) => (
-          <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div className={m.role === "user" ? "max-w-[85%]" : "w-full max-w-[94%]"}>
-              {m.parts.map((p, i) => {
-                if (p.type === "text") {
-                  if (!p.text.trim()) return null;
-                  return m.role === "user" ? (
-                    <div key={i} className="my-1 ml-auto w-fit whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-br from-orange-500 to-orange-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-orange-500/20">
-                      <Rich text={p.text} />
-                    </div>
-                  ) : (
-                    <div key={i} className="my-1 flex items-end gap-2">
-                      <span className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-100 text-base">🧞</span>
-                      <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md border border-stone-100 bg-white px-4 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
-                        <Rich text={p.text} />
+        {messages.map((m) => {
+          if (m.role === "user") {
+            const text = extractUserText(m as { parts?: Array<{ type: string; text?: string }>; content?: unknown });
+            if (!text) return null;
+            return (
+              <div key={m.id} className="flex justify-end">
+                <div className="max-w-[85%]">
+                  <div className="my-1 ml-auto w-fit whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#FC8019] px-4 py-2.5 text-sm font-medium leading-relaxed text-white shadow-md shadow-orange-500/20">
+                    <Rich text={text} />
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div key={m.id} className="flex justify-start">
+              <div className="w-full max-w-[94%]">
+                {(m.parts ?? []).map((p, i) => {
+                  if (p.type === "text") {
+                    if (!p.text.trim()) return null;
+                    return (
+                      <div key={i} className="my-1 flex items-end gap-2">
+                        <span className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-100 text-xs font-extrabold text-orange-700">G</span>
+                        <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md border border-stone-200 bg-white px-4 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
+                          <Rich text={p.text} />
+                        </div>
                       </div>
+                    );
+                  }
+                  if (!isTool(p)) return null;
+                  const name = nameOf(p);
+                  const ok = p.output?.ok === true;
+                  return (
+                    <div key={i}>
+                      {name === "search_restaurants" && ok && <RestaurantCards data={p.output.data as SearchData} onAsk={send} />}
+                      {name === "get_menu" && ok && <DishCards data={p.output.data as MenuData} user={user} onAdded={() => onActivity()} />}
+                      <ToolTrace name={name} state={p.state} input={p.input} output={p.output} errorText={p.errorText} />
+                      {name === "preview_order" && ok && (
+                        <OrderPreviewCard
+                          preview={p.output.data as Preview}
+                          active={p.toolCallId === activePreviewId && !busy && Date.parse((p.output.data as Preview).expires_at) > Date.now()}
+                          onReply={send}
+                        />
+                      )}
+                      {name === "place_order" && ok && (
+                        <OrderTracker orderId={p.output.data.order_id} token={token} onChange={onActivity} />
+                      )}
                     </div>
                   );
-                }
-                if (!isTool(p)) return null;
-                const name = nameOf(p);
-                const ok = p.output?.ok === true;
-                return (
-                  <div key={i}>
-                    {/* Generative UI first; the raw tool trace stays tucked underneath for inspection. */}
-                    {name === "search_restaurants" && ok && <RestaurantCards data={p.output.data as SearchData} onAsk={send} />}
-                    {name === "get_menu" && ok && <DishCards data={p.output.data as MenuData} user={user} onAdded={() => onActivity()} />}
-                    <ToolTrace name={name} state={p.state} input={p.input} output={p.output} errorText={p.errorText} />
-                    {name === "preview_order" && ok && (
-                      <OrderPreviewCard
-                        preview={p.output.data as Preview}
-                        active={p.toolCallId === activePreviewId && !busy && Date.parse((p.output.data as Preview).expires_at) > Date.now()}
-                        onReply={send}
-                      />
-                    )}
-                    {name === "place_order" && ok && (
-                      <OrderTracker orderId={p.output.data.order_id} token={token} onChange={onActivity} />
-                    )}
-                  </div>
-                );
-              })}
+                })}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {status === "submitted" && (
-          <div className="flex items-center gap-2 text-sm text-stone-400"><Loader2 size={14} className="animate-spin" /> Genie is thinking...</div>
+          <div className="flex items-center gap-2 text-sm text-stone-500"><Loader2 size={14} className="animate-spin" /> Genie is thinking...</div>
         )}
         {error && (
           <div className="flex items-start gap-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -224,13 +243,13 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={listening ? "Listening... speak now" : "Ask Genie for food, edit your cart, or say yes to confirm..."}
-          className="min-w-0 flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
+          className="min-w-0 flex-1 rounded-full border border-stone-300 bg-stone-50 px-4 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
         />
         <VoiceControls onTranscript={onTranscript} speakOn={speakOn} onSpeakToggle={toggleSpeak} disabled={busy} onListeningChange={setListening} />
         {busy ? (
           <button type="button" onClick={() => stop()} className="rounded-full bg-stone-800 p-2.5 text-white" aria-label="Stop"><Square size={16} /></button>
         ) : (
-          <button disabled={!input.trim()} className="rounded-full bg-orange-500 p-2.5 text-white shadow-md shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-40" aria-label="Send"><Send size={16} /></button>
+          <button disabled={!input.trim()} className="rounded-full bg-[#FC8019] p-2.5 text-white shadow-md shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-40" aria-label="Send"><Send size={16} /></button>
         )}
       </form>
     </div>
