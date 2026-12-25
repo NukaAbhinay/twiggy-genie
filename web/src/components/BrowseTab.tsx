@@ -122,6 +122,10 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const allergensKey = user.allergens.join(",");
+  useEffect(() => { if (user.city) setCity(user.city); }, [user.city]);
+  const allergensKey = user.allergens.join(",");
+  useEffect(() => { if (user.city) setCity(user.city); }, [user.city]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -141,7 +145,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
       }
     }, 250);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [token, city, cuisine, query, vegOnly, openOnly]);
+  }, [token, city, cuisine, query, vegOnly, openOnly, user.diet, allergensKey]);
 
   const view = (r: RestaurantSummary) => setSelected(r.id);
 
