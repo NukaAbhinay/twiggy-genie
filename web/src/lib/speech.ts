@@ -57,18 +57,39 @@ function chunk(text: string, max = 200): string[] {
   return out;
 }
 
-/** Most natural installed voice for the preferred locales (neural/online voices beat the default robotic ones). */
-export function pickVoice(prefer: string[] = ["en-IN", "en-US", "en-GB"]): SpeechSynthesisVoice | undefined {
+const HINGLISH_WORDS = /\b(hai|hain|kar|karo|karna|mein|haan|nahi|bhai|aa|aaya|di|diya|doon|dun|rupaye|rupay|kya|abhi|chahiye|aur|thoda|theek|bilkul|aapka|mera|tera)\b/gi;
+
+/** Roman-script Hinglish or Devanagari Hindi (needs two different Hinglish words to avoid English false positives). */
+export function isHinglish(text: string): boolean {
+  if (/[\u0900-\u097F]/.test(text)) return true;
+  return new Set((text.match(HINGLISH_WORDS) ?? []).map((w) => w.toLowerCase())).size >= 2;
+}
+
+interface VoicePrefs { langs: string[]; names: RegExp[] }
+
+// Indian voices first (in this order), then the common Google English voices as a fallback.
+const HINGLISH_PREFS: VoicePrefs = {
+  langs: ["hi-IN", "en-IN", "en-GB", "en-US"],
+  names: [/google.*(हिन्दी|hindi)|(हिन्दी|hindi)/i, /swara/i, /neerja/i, /google uk english|google us english|google/i],
+};
+const ENGLISH_PREFS: VoicePrefs = {
+  langs: ["en-IN", "en-US", "en-GB"],
+  names: [/neerja/i, /google.*english|google uk|google us/i, /natural|neural|online/i],
+};
+
+/** Best installed voice for the preferences: name priority dominates, then locale, then neural/online quality. */
+export function pickVoice(prefs: VoicePrefs = ENGLISH_PREFS): SpeechSynthesisVoice | undefined {
   if (!speechOutputSupported()) return undefined;
   const norm = (l: string) => l.replace("_", "-").toLowerCase();
   const score = (v: SpeechSynthesisVoice) => {
-    const i = prefer.findIndex((l) => norm(l) === norm(v.lang));
-    if (i < 0) return 0;
-    return 20 - i * 4 + (/natural|neural|online/i.test(v.name) ? 8 : 0) + (/google|microsoft|samantha|aria|jenny|heera|neerja|ravi|rishi/i.test(v.name) ? 3 : 0);
+    const lang = prefs.langs.findIndex((l) => norm(l) === norm(v.lang));
+    if (lang < 0) return 0;
+    const nameIdx = prefs.names.findIndex((re) => re.test(v.name));
+    return 10 + (3 - lang) * 3 + (nameIdx < 0 ? 0 : (prefs.names.length - nameIdx) * 6) + (/natural|neural|online/i.test(v.name) ? 4 : 0);
   };
   return window.speechSynthesis.getVoices().map((v) => [v, score(v)] as const).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1])[0]?.[0];
 }
-
+const SPEECH_RATE = 1.08;
 let pendingResolve: (() => void) | null = null;
 
 /** Stops speaking immediately; any speakAsync promise in flight resolves. */
@@ -86,8 +107,8 @@ export function speakAsync(raw: string): Promise<void> {
     if (!speechOutputSupported() || !clean) return resolve();
     stopSpeaking(); // also resolves whatever was speaking before
     const synth = window.speechSynthesis;
-    const devanagari = /[\u0900-\u097F]/.test(clean);
-    const voice = devanagari ? pickVoice(["hi-IN"]) : pickVoice();
+    const hinglish = isHinglish(clean);
+    const voice = pickVoice(hinglish ? HINGLISH_PREFS : ENGLISH_PREFS);
     const parts = chunk(clean);
     let left = parts.length;
     const done = () => {
@@ -98,8 +119,9 @@ export function speakAsync(raw: string): Promise<void> {
     pendingResolve = resolve;
     for (const part of parts) {
       const u = new SpeechSynthesisUtterance(part);
-      u.lang = voice?.lang ?? (devanagari ? "hi-IN" : "en-IN");
+      u.lang = voice?.lang ?? (hinglish ? "hi-IN" : "en-IN");
       if (voice) u.voice = voice;
+      u.rate = SPEECH_RATE; // brisk and natural, never dragging
       u.onend = done;
       u.onerror = done;
       synth.speak(u);

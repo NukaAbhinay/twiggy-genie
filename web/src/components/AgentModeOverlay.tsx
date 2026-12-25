@@ -63,6 +63,17 @@ const PILL_STYLE = {
 } as const;
 
 /**
+ * Only what Genie says AFTER its last tool call of the turn is spoken. Any text it emits before or between tool
+ * calls is narration ("let me search...") and is skipped; the on-screen cards already show those steps.
+ */
+function finalAssistantText(messages: ReturnType<typeof useGenieChat>["messages"]): string {
+  const lastUser = messages.map((m) => m.role).lastIndexOf("user");
+  const parts = messages.slice(lastUser + 1).filter((m) => m.role === "assistant").flatMap((m) => m.parts);
+  const lastTool = parts.map((p) => isTool(p)).lastIndexOf(true);
+  return parts.slice(lastTool + 1).map((p) => (p.type === "text" ? p.text : "")).join(" ").trim();
+}
+
+/**
  * Full-screen hands-free voice mode. Listens (SpeechRecognition, en-IN), sends the utterance to the same
  * /api/chat stream as the normal chat (real MCP tools, server guardrails, 429 fallback), speaks the reply,
  * then listens again. The orb scale follows the live microphone level through a Web Audio AnalyserNode.
@@ -148,7 +159,7 @@ export function AgentModeOverlay({ user, onExit }: { user: User; onExit: (hadAct
     setInterim("");
     setCaption("");
     setPhase("thinking");
-    sendRef.current({ text });
+    sendRef.current({ text }, { body: { voiceMode: true } });
   }, [setPhase]);
   submitRef.current = submit;
 
@@ -170,13 +181,7 @@ export function AgentModeOverlay({ user, onExit }: { user: User; onExit: (hadAct
     if (!sawBusy.current) return;
     sawBusy.current = false;
     if (status === "error") return speakReply("Sorry, something went wrong. Please try again.");
-    const lastUser = messages.map((m) => m.role).lastIndexOf("user");
-    const reply = messages
-      .slice(lastUser + 1)
-      .filter((m) => m.role === "assistant")
-      .flatMap((m) => m.parts.map((p) => (p.type === "text" ? p.text : "")))
-      .join(" ");
-    speakReply(reply);
+    speakReply(finalAssistantText(messages));
   }, [status, phase, messages, speakReply]);
 
   // Greet briefly, then start listening. Cleans up fully on exit.

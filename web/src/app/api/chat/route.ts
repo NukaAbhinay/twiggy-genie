@@ -82,7 +82,9 @@ export async function POST(req: Request) {
     return Response.json({ error: "GOOGLE_GENERATIVE_AI_API_KEY is not set in web/.env.local" }, { status: 500 });
   }
 
-  const { messages } = (await req.json()) as { messages: UIMessage[] };
+  // voiceMode is sent only by Agent Mode: no thinking and a spoken-style prompt. Text chat and evals leave it off.
+  const { messages, voiceMode } = (await req.json()) as { messages: UIMessage[]; voiceMode?: boolean };
+  const voice = voiceMode === true;
 
   // G2 memory: profile + order history are fetched with the user's own token on every turn.
   let profile, orders;
@@ -104,12 +106,12 @@ export async function POST(req: Request) {
   ]);
 
   const { stream, model } = await streamWithFallback({
-    instructions: buildSystemPrompt(user, orders.data ?? [], context),
+    instructions: buildSystemPrompt(user, orders.data ?? [], context, voice),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
     stopWhen: isStepCount(8),
-    // A small thinking budget keeps tool-calling accurate while cutting latency and token cost.
-    providerOptions: { google: { thinkingConfig: { thinkingBudget: 512 } } },
+    // Text chat: a small thinking budget keeps tool-calling accurate and cheap. Voice: none, for snappy replies.
+    providerOptions: { google: { thinkingConfig: { thinkingBudget: voice ? 0 : 512 } } },
   });
 
   return createUIMessageStreamResponse({
