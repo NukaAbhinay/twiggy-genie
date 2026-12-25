@@ -126,7 +126,7 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-stone-50">
+    <div className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-hidden bg-stone-50">
       <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-500">
         <span className="flex items-center gap-2 font-semibold text-stone-700">
           Genie chat
@@ -148,7 +148,7 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
 
       <ContextBanner user={user} onPick={send} disabled={busy} />
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5">
+      <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-5">
         {empty && (
           <div className="mx-auto max-w-md pt-8 text-center">
             <div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl bg-[#FC8019] text-white shadow-xl shadow-orange-500/30">
@@ -185,7 +185,7 @@ export function Chat({ token, user, onActivity, incoming, onCombo }: {
 
           return (
             <div key={m.id} className="flex justify-start">
-              <div className="w-full max-w-[94%]">
+              <div className="min-w-0 w-full max-w-[94%]">
                 {(m.parts ?? []).map((p, i) => {
                   if (p.type === "text") {
                     if (!p.text.trim()) return null;

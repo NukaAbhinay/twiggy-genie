@@ -79,7 +79,7 @@ export default function Home() {
   return (
     <CartProvider value={{ token: session.token, cart, setCart }}>
       <GenieChatProvider token={session.token} userId={user.id}>
-        <div className="flex h-dvh flex-col">
+        <div className="flex h-dvh w-full flex-col overflow-hidden">
           <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/80 backdrop-blur-xl">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2.5 md:pb-2.5">
               <div className="flex items-center gap-2">
@@ -123,8 +123,8 @@ export default function Home() {
             </div>
           </header>
 
-          <main className={`min-h-0 flex-1 ${tab !== "lab" ? "lg:grid lg:grid-cols-[1fr_380px]" : ""} ${itemCount > 0 ? "pb-20 lg:pb-0" : ""}`}>
-            <div className={`h-full min-h-0 ${tab !== "lab" ? "lg:border-r lg:border-stone-200" : ""}`}>
+          <main className={`min-h-0 min-w-0 flex-1 overflow-hidden ${tab !== "lab" ? "lg:grid lg:grid-cols-[minmax(0,1fr)_380px]" : ""} ${itemCount > 0 ? "pb-20 lg:pb-0" : ""}`}>
+            <div className={`h-full min-h-0 min-w-0 overflow-hidden ${tab !== "lab" ? "lg:border-r lg:border-stone-200" : ""}`}>
               {/* Chat stays mounted across tab switches so a streaming reply and the conversation are never lost. */}
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
@@ -132,7 +132,7 @@ export default function Home() {
               {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} onGroup={(id) => setGroupModal({ open: true, restaurantId: id })} cartCount={itemCount} onOpenCart={() => { if (window.innerWidth < 1024) setCartOpen(true); }} />}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
-            {tab !== "lab" && <aside className="hidden min-h-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
+            {tab !== "lab" && <aside className="hidden min-h-0 min-w-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
           </main>
 
           {/* floating orb: quick way into Agent Mode on phones */}
