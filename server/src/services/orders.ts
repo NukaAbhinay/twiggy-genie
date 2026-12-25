@@ -1,6 +1,6 @@
 import { pool } from "../db/pool.js";
 import { sanitizeCatalogText } from "../lib/sanitize.js";
-import { cartHash, cartViolation, loadCart, toCartView, type CartView } from "./cart.js";
+import { budgetFields, cartHash, cartViolation, loadCart, toCartView, type CartView } from "./cart.js";
 import { withUserTx, type Queryable } from "./db.js";
 import { CONFIRMATION_TTL_MINUTES, fail, HIGH_VALUE_THRESHOLD_INR, ok, type Result } from "./types.js";
 
@@ -15,6 +15,9 @@ export interface OrderPreview {
   delivery_address: string;
   requires_high_value_confirm: boolean;
   next_step: string;
+  default_budget_inr: number | null;
+  exceeds_budget: boolean;
+  budget_warning: string | null;
 }
 
 /** Builds the previewed cart summary and issues a single-use confirmation bound to user + cart hash. */
@@ -37,6 +40,7 @@ export function previewOrder(userId: string): Promise<Result<OrderPreview>> {
       confirmation_id: rows[0].id,
       expires_at: new Date(rows[0].expires_at).toISOString(),
       cart: toCartView(cart),
+      ...budgetFields(cart),
       total_inr: cart.total_inr,
       eta_minutes: cart.eta_minutes!,
       delivery_address: user.address,

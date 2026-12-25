@@ -7,6 +7,7 @@ import { mcpRouter } from "./mcp/server.js";
 import { authRouter } from "./routes/auth.js";
 import { cartRouter } from "./routes/cart.js";
 import { evalRouter } from "./routes/eval.js";
+import { groupRouter } from "./routes/group.js";
 import { ordersRouter } from "./routes/orders.js";
 import { profileRouter } from "./routes/profile.js";
 import { restaurantsRouter } from "./routes/restaurants.js";
@@ -34,6 +35,7 @@ app.get("/health", async (_req, res) => {
 app.use("/api/auth", authRouter);
 app.use("/api/profile", profileRouter);
 app.use("/api/eval", evalRouter);
+app.use("/api/group", groupRouter);
 app.use("/api/restaurants", restaurantsRouter);
 app.use("/api/cart", cartRouter);
 app.use("/api/orders", ordersRouter);

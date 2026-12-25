@@ -7,6 +7,8 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   RESTAURANT_NOT_FOUND: 404, DISH_NOT_FOUND: 404, ITEM_NOT_IN_CART: 404, ORDER_NOT_FOUND: 404, CONFIRMATION_NOT_FOUND: 404,
   CONFIRMATION_WRONG_USER: 403,
   CART_EMPTY: 422,
+  GROUP_NOT_FOUND: 404,
+  NOT_GROUP_HOST: 403,
 };
 
 /** Maps a service Result to HTTP. Guardrail/state violations default to 409 with a stable error code. */

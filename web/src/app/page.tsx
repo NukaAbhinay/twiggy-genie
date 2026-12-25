@@ -8,6 +8,7 @@ import { BrowseTab } from "@/components/BrowseTab";
 import { CartBar, CartSheet } from "@/components/CartDrawer";
 import { CartPanel } from "@/components/CartPanel";
 import { ComboBuilderModal } from "@/components/ComboBuilderModal";
+import { GroupOrderModal } from "@/components/GroupOrderModal";
 import { Chat } from "@/components/Chat";
 import { LabTab } from "@/components/LabTab";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
@@ -35,6 +36,7 @@ export default function Home() {
   const [cartOpen, setCartOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [comboOpen, setComboOpen] = useState(false);
+  const [groupModal, setGroupModal] = useState<{ open: boolean; restaurantId?: string }>({ open: false });
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   // Restore a saved session; drop it if the token is no longer valid.
@@ -68,7 +70,7 @@ export default function Home() {
   const checkout = () => askGenie("Check out my cart and show me the bill");
   const sidebar = (
     <>
-      <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} />
+      <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
       <TasteDnaCard token={session.token} refreshKey={refreshKey} onReorder={() => askGenie("Order my usual")} />
       <RecentOrders token={session.token} refreshKey={refreshKey} />
     </>
@@ -127,7 +129,7 @@ export default function Home() {
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
               </div>
-              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} />}
+              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} onGroup={(id) => setGroupModal({ open: true, restaurantId: id })} />}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
             {tab !== "lab" && <aside className="hidden min-h-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
@@ -153,6 +155,12 @@ export default function Home() {
           />
 
           <ComboBuilderModal open={comboOpen} onClose={() => setComboOpen(false)} onBuild={(text) => { setComboOpen(false); askGenie(text); }} />
+
+          <GroupOrderModal
+            open={groupModal.open} restaurantId={groupModal.restaurantId} token={session.token} userId={user.id}
+            onClose={() => setGroupModal({ open: false })}
+            onMerged={(c) => { setCart(c); setGroupModal({ open: false }); askGenie("Check out my cart and show me the bill"); }}
+          />
 
           {agentOpen && (
             <AgentModeOverlay

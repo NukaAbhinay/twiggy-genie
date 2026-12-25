@@ -514,3 +514,190 @@ describe("contract normalization, MCP aliases, v2 search", () => {
     expect(left).toEqual([freshId]);
   });
 });
+
+describe("non-blocking default-budget warning", () => {
+  it("add_to_cart, view_cart and preview_order warn above the default budget but never reject", async () => {
+    const s = await session({ diet: "nonveg", budget: 500 });
+    const d = await dishWhere("r.is_open AND d.price BETWEEN 400 AND 500 AND cardinality(d.allergens) = 0");
+
+    // within budget: no warning
+    const one = await s.call("add_to_cart", { dish_id: d.id, quantity: 1 });
+    expect(one.ok).toBe(true);
+    expect(one.data).toMatchObject({ default_budget_inr: 500, exceeds_budget: false, budget_warning: null });
+
+    // above budget: still accepted, with an exact warning
+    const two = await s.call("add_to_cart", { dish_id: d.id, quantity: 1 });
+    expect(two.ok).toBe(true);
+    const total = d.price * 2;
+    const warning = `Cart total ₹${total} exceeds your ₹500 default budget`;
+    expect(two.data).toMatchObject({ total_inr: total, default_budget_inr: 500, exceeds_budget: true, budget_warning: warning });
+
+    const view = await s.call("view_cart");
+    expect(view.data).toMatchObject({ exceeds_budget: true, budget_warning: warning });
+
+    const pv = await s.call("preview_order");
+    expect(pv.ok).toBe(true);
+    expect(pv.data.cart).toMatchObject({ exceeds_budget: true, budget_warning: warning });
+    expect(pv.data).toMatchObject({ default_budget_inr: 500, exceeds_budget: true, budget_warning: warning });
+    expect(pv.data.confirmation_id).toBeTruthy(); // the order can still be placed
+  });
+
+  it("a user without a default budget never gets a warning", async () => {
+    const s = await session({ diet: "nonveg", budget: undefined });
+    const d = await dishWhere("r.is_open AND d.price >= 400 AND cardinality(d.allergens) = 0");
+    const r = await s.call("add_to_cart", { dish_id: d.id, quantity: 6 });
+    expect(r.ok).toBe(true);
+    expect(r.data).toMatchObject({ default_budget_inr: null, exceeds_budget: false, budget_warning: null });
+  });
+});
+
+describe("group orders (shared link)", () => {
+  const http = async (path: string, init: { method?: string; token?: string; body?: unknown } = {}) => {
+    const res = await fetch(`${base}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+      },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+    return { status: res.status, json: (await res.json().catch(() => ({}))) as any };
+  };
+  const guest = (code: string, name: string, dish_id: string, quantity: number) =>
+    http(`/api/group/${code}/items`, { method: "POST", body: { guest_name: name, dish_id, quantity } }); // no token: guests are anonymous
+
+  it("host creates a group (explicit restaurant or from the cart), closed restaurants are refused, GET is public", async () => {
+    const host = await session({ diet: "nonveg" });
+    const [a] = await safePair();
+    const rid = (await dishWhere(`d.id = '${a}'`)).restaurant_id;
+
+    expect((await http("/api/group", { method: "POST", body: { restaurant_id: rid } })).status).toBe(401); // host must be signed in
+    const created = await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: rid } });
+    expect(created.status).toBe(201);
+    expect(created.json.code).toMatch(/^[A-Z2-9]{6}$/);
+    expect(created.json.share_path).toBe(`/group/${created.json.code}`);
+    expect(created.json.restaurant.id).toBe(rid);
+    expect(created.json.items).toEqual([]);
+
+    // anyone with the code can read it, no Authorization header
+    const pub = await http(`/api/group/${created.json.code}`);
+    expect(pub.status).toBe(200);
+    expect(pub.json).toMatchObject({ status: "OPEN", total_inr: 0, guests: [] });
+    expect(pub.json.menu.length).toBeGreaterThan(0);
+    expect(JSON.stringify(pub.json)).not.toMatch(/host_user_id/); // the host's identity is never exposed
+    expect((await http("/api/group/ZZZZZZ")).status).toBe(404);
+
+    // closed restaurant
+    const closed = await dishWhere("NOT r.is_open");
+    const refused = await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: closed.restaurant_id } });
+    expect(refused.status).toBe(409);
+    expect(refused.json.error.code).toBe("RESTAURANT_CLOSED");
+
+    // no restaurant_id: falls back to the restaurant in the host's cart
+    expect((await host.call("add_to_cart", { dish_id: a })).ok).toBe(true);
+    const fromCart = await http("/api/group", { method: "POST", token: host.token, body: {} });
+    expect(fromCart.status).toBe(201);
+    expect(fromCart.json.restaurant.id).toBe(rid);
+  });
+
+  it("guests join without logging in: add, update, remove, with per-person subtotals and a grand total", async () => {
+    const host = await session({ diet: "nonveg" });
+    const [a, b] = await safePair();
+    const pa = (await dishWhere(`d.id = '${a}'`)).price;
+    const pb = (await dishWhere(`d.id = '${b}'`)).price;
+    const { code } = (await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: (await dishWhere(`d.id = '${a}'`)).restaurant_id } })).json;
+
+    const asha = await guest(code, "Asha", a, 2);
+    expect(asha.status).toBe(200);
+    expect(asha.json.guests).toHaveLength(1);
+    expect(asha.json.guests[0]).toMatchObject({ guest_name: "Asha", subtotal_inr: pa * 2 });
+
+    const ravi = await guest(code, "Ravi", b, 1);
+    expect(ravi.json.guests.map((g: any) => g.guest_name).sort()).toEqual(["Asha", "Ravi"]);
+    expect(ravi.json.total_inr).toBe(pa * 2 + pb);
+
+    expect((await guest(code, "asha", a, 1)).json.guests.find((g: any) => g.guest_name === "Asha").subtotal_inr).toBe(pa); // same name, any case: update
+    const removed = await guest(code, "Ravi", b, 0);
+    expect(removed.json.guests.map((g: any) => g.guest_name)).toEqual(["Asha"]);
+    expect(removed.json.total_inr).toBe(pa);
+
+    expect((await guest(code, "  ", a, 1)).status).toBe(400); // a name is required
+  });
+
+  it("a guest cannot sneak in an allergen, a diet violation or another restaurant's dish", async () => {
+    const host = await session({ diet: "veg", allergens: ["peanut"] });
+    const peanut = await dishWhere("r.is_open AND d.veg_type = 'veg' AND 'peanut' = ANY(d.allergens)");
+    const g1 = (await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: peanut.restaurant_id } })).json.code;
+
+    const blocked = await guest(g1, "Mallory", peanut.id, 1);
+    expect(blocked.status).toBe(409);
+    expect(blocked.json.error.code).toBe("ALLERGEN_CONFLICT");
+    expect(JSON.stringify(blocked.json)).not.toMatch(/conflicting_allergens|"peanut"/); // the host's allergy is not disclosed
+    expect((await http(`/api/group/${g1}`)).json.total_inr).toBe(0); // nothing was stored
+
+    const nonveg = await dishWhere("r.is_open AND d.veg_type = 'nonveg' AND NOT ('peanut' = ANY(d.allergens))");
+    const g2 = (await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: nonveg.restaurant_id } })).json.code;
+    const diet = await guest(g2, "Mallory", nonveg.id, 1);
+    expect(diet.status).toBe(409);
+    expect(diet.json.error.code).toBe("DIET_VIOLATION");
+
+    const elsewhere = await dishWhere(`r.is_open AND d.restaurant_id <> '${peanut.restaurant_id}'`);
+    const wrong = await guest(g1, "Mallory", elsewhere.id, 1);
+    expect(wrong.status).toBe(404);
+    expect(wrong.json.error.code).toBe("DISH_NOT_FOUND");
+  });
+
+  it("host merges the group into their cart (host only, once), and can then preview it as normal", async () => {
+    const host = await session({ diet: "nonveg" });
+    const other = await session({ diet: "nonveg" });
+    const [a, b] = await safePair();
+    const rid = (await dishWhere(`d.id = '${a}'`)).restaurant_id;
+    const { code } = (await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: rid } })).json;
+
+    expect((await http(`/api/group/${code}/merge`, { method: "POST", token: host.token })).status).toBe(400); // nothing added yet
+
+    await guest(code, "Asha", a, 1);
+    await guest(code, "Ravi", b, 2);
+
+    expect((await http(`/api/group/${code}/merge`, { method: "POST" })).status).toBe(401);
+    const stranger = await http(`/api/group/${code}/merge`, { method: "POST", token: other.token });
+    expect(stranger.status).toBe(403);
+    expect(stranger.json.error.code).toBe("NOT_GROUP_HOST");
+
+    const merged = await http(`/api/group/${code}/merge`, { method: "POST", token: host.token });
+    expect(merged.status).toBe(200);
+    expect(merged.json.group).toEqual({ code, status: "MERGED" });
+    expect(merged.json.merged_items).toBe(2);
+    expect(merged.json.skipped).toEqual([]);
+    const qty = (id: string) => merged.json.cart.items.find((i: any) => i.id === id)?.qty;
+    expect([qty(a), qty(b)]).toEqual([1, 2]);
+
+    // the same cart is visible to Genie and goes through the normal confirmation flow
+    expect((await host.call("view_cart")).data.item_count).toBe(3);
+    expect((await host.call("preview_order")).ok).toBe(true);
+
+    // closed for good
+    expect((await http(`/api/group/${code}`)).json.status).toBe("MERGED");
+    const late = await guest(code, "Latecomer", a, 1);
+    expect(late.status).toBe(409);
+    expect(late.json.error.code).toBe("GROUP_NOT_OPEN");
+    const again = await http(`/api/group/${code}/merge`, { method: "POST", token: host.token });
+    expect(again.status).toBe(409);
+    expect(again.json.error.code).toBe("GROUP_NOT_OPEN");
+  });
+
+  it("merge refuses to mix restaurants and leaves the group open", async () => {
+    const host = await session({ diet: "nonveg" });
+    const [a] = await safePair();
+    const rid = (await dishWhere(`d.id = '${a}'`)).restaurant_id;
+    const elsewhere = await dishWhere(`r.is_open AND cardinality(d.allergens) = 0 AND d.restaurant_id <> '${rid}'`);
+    const { code } = (await http("/api/group", { method: "POST", token: host.token, body: { restaurant_id: rid } })).json;
+    await guest(code, "Asha", a, 1);
+
+    expect((await host.call("add_to_cart", { dish_id: elsewhere.id })).ok).toBe(true); // host's cart is at another restaurant
+    const r = await http(`/api/group/${code}/merge`, { method: "POST", token: host.token });
+    expect(r.status).toBe(409);
+    expect(r.json.error.code).toBe("MULTI_RESTAURANT_CART");
+    expect((await http(`/api/group/${code}`)).json.status).toBe("OPEN");
+  });
+});

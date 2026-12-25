@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, MessageCircle, Search, X } from "lucide-react";
+import { Loader2, MessageCircle, Search, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, CITIES, unwrapCatalog, type MenuData, type RestaurantSummary, type SearchData, type User } from "@/lib/api";
 import { CUISINE_NAMES, foodPhoto } from "@/lib/foodVisuals";
@@ -24,7 +24,8 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean
 }
 
 /** Slide-over menu for one restaurant: photo header, Swiggy-style dish cards with ADD / stepper. */
-function MenuSheet({ id, token, user, onClose, onCart, onAsk }: {
+function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup }: {
+  onGroup?: (restaurantId: string) => void;
   id: string; token: string; user: User; onClose: () => void; onCart: () => void; onAsk: (text: string) => void;
 }) {
   const [menu, setMenu] = useState<MenuData | null>(null);
@@ -51,6 +52,11 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk }: {
       <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col bg-stone-50 shadow-2xl">
         <FoodImage src={foodPhoto(cuisine, id, 800)} cuisine={cuisine} className="h-40 shrink-0" emojiClass="text-7xl">
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
+          {onGroup && (
+            <button onClick={() => onGroup(id)} className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-bold text-white backdrop-blur hover:bg-black/65">
+              <Users size={13} /> Group order
+            </button>
+          )}
           <button onClick={onClose} className="absolute right-3 top-3 rounded-full bg-black/45 p-1.5 text-white backdrop-blur hover:bg-black/65" aria-label="Close menu"><X size={18} /></button>
           <div className="absolute inset-x-4 bottom-3 text-white">
             <h2 className="truncate text-2xl font-extrabold drop-shadow">{name}</h2>
@@ -94,8 +100,8 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk }: {
   );
 }
 
-export function BrowseTab({ token, user, onCart, onAskGenie, onCombo }: {
-  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void;
+export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup }: {
+  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void; onGroup?: (restaurantId: string) => void;
 }) {
   const ctx = useGenieContext(user);
   const [city, setCity] = useState<string>(user.city ?? CITIES[0]);
@@ -190,7 +196,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo }: {
       </div>
 
       {selected && (
-        <MenuSheet id={selected} token={token} user={user} onCart={onCart} onClose={() => setSelected(null)} onAsk={(text) => { setSelected(null); onAskGenie(text); }} />
+        <MenuSheet id={selected} token={token} user={user} onGroup={onGroup} onCart={onCart} onClose={() => setSelected(null)} onAsk={(text) => { setSelected(null); onAskGenie(text); }} />
       )}
     </div>
   );

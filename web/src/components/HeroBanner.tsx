@@ -14,7 +14,7 @@ export function HeroBanner({ user, ctx, onAsk, onCombo }: { user: User; ctx: Gen
   const first = user.name?.split(" ")[0];
   const w = ctx?.weather;
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#5b1d07] via-[#c2410c] to-[#fc8019] p-5 text-white shadow-[0_18px_44px_rgba(194,65,12,0.35)] sm:p-7">
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#5b1d07] via-[#c2410c] to-[#fc8019] p-5 text-white shadow-[0_18px_44px_rgba(194,65,12,0.35)] sm:p-7 md:pr-[19rem] lg:pr-7 xl:pr-[22rem]">
       <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-amber-300/25 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-black/25 blur-3xl" />
 
@@ -64,10 +64,10 @@ export function HeroBanner({ user, ctx, onAsk, onCombo }: { user: User; ctx: Gen
       </div>
 
       {/* appetizing collage */}
-      <div className="pointer-events-none absolute -right-6 top-1/2 hidden h-64 w-72 -translate-y-1/2 md:block lg:w-80">
-        <FoodImage src={foodPhoto("Biryani", "hero-biryani", 480)} cuisine="Biryani" className="absolute right-24 top-0 h-40 w-40 rotate-[-8deg] rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-5xl" />
-        <FoodImage src={foodPhoto("Desserts", "hero-dessert", 480)} cuisine="Desserts" className="absolute right-2 top-16 h-32 w-32 rotate-6 rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-4xl" />
-        <FoodImage src={foodPhoto("Street Food", "hero-street", 480)} cuisine="Street Food" className="absolute bottom-0 right-32 h-28 w-28 rotate-3 rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-4xl" />
+      <div className="pointer-events-none absolute right-5 top-1/2 hidden h-60 w-64 -translate-y-1/2 md:block lg:hidden xl:right-8 xl:block xl:w-72">
+        <FoodImage src={foodPhoto("Biryani", "hero-biryani", 480)} cuisine="Biryani" className="absolute left-0 top-1 h-36 w-36 -rotate-6 rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-5xl" />
+        <FoodImage src={foodPhoto("Desserts", "hero-dessert", 480)} cuisine="Desserts" className="absolute right-0 top-10 h-28 w-28 rotate-6 rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-4xl" />
+        <FoodImage src={foodPhoto("Street Food", "hero-street", 480)} cuisine="Street Food" className="absolute bottom-1 left-20 h-24 w-24 rotate-3 rounded-full border-4 border-white/90 shadow-2xl" emojiClass="text-4xl" />
       </div>
     </section>
   );

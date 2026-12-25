@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Clock, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowRight, Clock, Minus, Plus, ShoppingBag, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { api, type Cart } from "@/lib/api";
 import { dishCuisine, dishPhoto } from "@/lib/foodVisuals";
@@ -8,7 +8,8 @@ import { VegMark } from "./ChatCards";
 import { FoodImage } from "./FoodImage";
 
 /** Live cart. State lives in the page so the desktop sidebar, the mobile drawer and every dish card share it. */
-export function CartPanel({ token, cart, onCart, onCheckout }: {
+export function CartPanel({ token, cart, onCart, onCheckout, onGroup }: {
+  onGroup?: () => void;
   token: string; cart: Cart | null; onCart: (c: Cart) => void; onCheckout: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +73,9 @@ export function CartPanel({ token, cart, onCart, onCheckout }: {
             {cart.requires_high_value_confirm && (
               <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">Above ₹2,000: Genie will ask you to confirm twice before ordering.</p>
             )}
+            {cart.budget_warning && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">{cart.budget_warning}. You can still order.</p>
+            )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           </div>
 
@@ -81,6 +85,11 @@ export function CartPanel({ token, cart, onCart, onCheckout }: {
               <span className="flex items-center gap-1.5 tabular-nums">₹{cart.total_inr} <ArrowRight size={16} /></span>
             </button>
             <p className="mt-1.5 text-center text-[11px] text-stone-400">Genie shows the bill first. Nothing is ordered until you say yes.</p>
+            {onGroup && (
+              <button onClick={onGroup} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-stone-200 py-2 text-xs font-bold text-stone-700 transition hover:border-orange-300 hover:text-orange-600">
+                <Users size={14} /> Start a group order
+              </button>
+            )}
           </div>
         </>
       )}

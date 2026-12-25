@@ -31,6 +31,10 @@ export interface Cart {
   total_inr: number;
   eta_minutes: number | null;
   requires_high_value_confirm: boolean;
+  /** Non-blocking: set when the cart total is above the profile's default budget. */
+  default_budget_inr?: number | null;
+  exceeds_budget?: boolean;
+  budget_warning?: string | null;
 }
 export interface OrderView {
   order_id: string;
@@ -150,3 +154,23 @@ export const unwrapCatalog = (s: string) => s.replace(/<\/?catalog_data>/g, "").
 /** Direct cart add through the same server guardrails the MCP tool uses. */
 export const addDishToCart = (token: string, dishId: string, quantity = 1) =>
   api<Cart>("/api/cart/items", { token, method: "POST", body: { dish_id: dishId, quantity } });
+// ---------- group orders (shared link) ----------
+export interface GroupGuestItem { dish_id: string; name: string; veg_type: string; qty: number; unit_price: number; line_total: number }
+export interface GroupGuest { guest_name: string; items: GroupGuestItem[]; subtotal_inr: number }
+export interface GroupMenuDish {
+  id: string; name: string; veg_type: "veg" | "egg" | "nonveg"; jain_friendly: boolean; spice_level: number; allergens: string[];
+  price: number; prep_minutes: number; rating: number; allowed_for_host: boolean;
+}
+export interface GroupView {
+  code: string;
+  share_path: string;
+  status: "OPEN" | "MERGED";
+  restaurant: { id: string; name: string; city: string; cuisine: string; rating: number; is_open: boolean; open_hours: string };
+  guests: GroupGuest[];
+  items: (GroupGuestItem & { guest_name: string })[];
+  guest_count: number;
+  item_count: number;
+  total_inr: number;
+  menu?: GroupMenuDish[];
+  created_at: string;
+}

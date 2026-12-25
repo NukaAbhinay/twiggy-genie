@@ -73,6 +73,13 @@ export function OrderPreviewCard({ preview, active, onReply }: { preview: Previe
         </div>
       )}
 
+      {preview.cart.budget_warning && (
+        <div className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>{preview.cart.budget_warning}. This is only a heads-up, you can still place the order.</span>
+        </div>
+      )}
+
       {active && (
         <div className="flex flex-col gap-2 border-t border-dashed border-stone-200 bg-stone-50 px-4 py-3">
           <button onClick={() => onReply("Yes, place the order")} className="w-full rounded-xl bg-orange-500 py-2.5 text-sm font-extrabold uppercase tracking-wide text-white shadow-md shadow-orange-500/25 transition hover:bg-orange-600">

@@ -99,3 +99,21 @@ CREATE TABLE IF NOT EXISTS order_items (
   qty        INTEGER NOT NULL CHECK (qty > 0),
   PRIMARY KEY (order_id, dish_id)
 );
+-- Group orders (shared link). Friends add dishes without an account; the host merges them into their own cart.
+CREATE TABLE IF NOT EXISTS group_orders (
+  code         TEXT PRIMARY KEY,
+  host_user_id TEXT NOT NULL,
+  restaurant_id TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'OPEN',
+  created_at   TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS group_order_items (
+  id         SERIAL PRIMARY KEY,
+  group_code TEXT NOT NULL REFERENCES group_orders (code) ON DELETE CASCADE,
+  guest_name TEXT NOT NULL,
+  dish_id    TEXT NOT NULL,
+  qty        INT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_group_items_code ON group_order_items (group_code);

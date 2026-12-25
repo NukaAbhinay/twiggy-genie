@@ -55,6 +55,9 @@ export const cartView = z.object({
   subtotal_inr: z.number(),
   total_inr: z.number(),
   eta_minutes: z.number().nullable(),
+  default_budget_inr: z.number().nullable().describe("The user's profile default budget in INR, or null."),
+  exceeds_budget: z.boolean().describe("True when the total is above the default budget. A soft warning only: nothing is blocked."),
+  budget_warning: z.string().nullable(),
   requires_high_value_confirm: z.boolean(),
 });
 
@@ -94,6 +97,7 @@ export const menuData = z.object({
 export const previewData = z.object({
   confirmation_id: z.string(), expires_at: z.string(), cart: cartView, total_inr: z.number(),
   eta_minutes: z.number(), delivery_address: z.string(), requires_high_value_confirm: z.boolean(), next_step: z.string(),
+  default_budget_inr: z.number().nullable(), exceeds_budget: z.boolean(), budget_warning: z.string().nullable(),
 });
 
 const orderItem = z.object({ dish_id: z.string(), name: z.string(), qty: z.number(), unit_price: z.number() });

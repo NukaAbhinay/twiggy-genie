@@ -13,9 +13,10 @@ export interface UserProfile {
   lng: number | null;
   diet: Diet;
   allergens: string[];
+  default_budget: number | null;
 }
 
-const USER_COLS = "id, address, city, lat, lng, diet, allergens";
+const USER_COLS = "id, address, city, lat, lng, diet, allergens, default_budget";
 
 export async function getUserProfile(q: Queryable, userId: string): Promise<UserProfile | null> {
   const { rows } = await q.query(`SELECT ${USER_COLS} FROM users WHERE id = $1`, [userId]);

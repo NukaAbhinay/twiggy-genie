@@ -21,6 +21,8 @@ export interface CartState {
   items: CartLine[];
   total_inr: number;
   eta_minutes: number | null;
+  /** The user's profile default_budget (INR), or null. Only used for a non-blocking warning. */
+  default_budget_inr: number | null;
 }
 
 export interface CartView {
@@ -31,6 +33,9 @@ export interface CartView {
   total_inr: number;
   eta_minutes: number | null;
   requires_high_value_confirm: boolean;
+  default_budget_inr: number | null;
+  exceeds_budget: boolean;
+  budget_warning: string | null;
 }
 
 /** Reads the user's cart with current dish/restaurant data. */
@@ -45,7 +50,7 @@ export async function loadCart(q: Queryable, user: UserProfile): Promise<CartSta
       WHERE c.user_id = $1 ORDER BY d.id`,
     [user.id],
   );
-  if (!rows.length) return { restaurant: null, items: [], total_inr: 0, eta_minutes: null };
+  if (!rows.length) return { restaurant: null, items: [], total_inr: 0, eta_minutes: null, default_budget_inr: user.default_budget ?? null };
   const f = rows[0];
   const restaurant: CartRestaurant = { id: f.rid, name: sanitizeCatalogText(f.rname, 100).text, is_open: f.is_open, lat: f.lat, lng: f.lng };
   const items: CartLine[] = rows.map((r) => ({
@@ -58,6 +63,7 @@ export async function loadCart(q: Queryable, user: UserProfile): Promise<CartSta
     restaurant, items,
     total_inr: items.reduce((s, i) => s + i.line_total, 0),
     eta_minutes: etaMinutes(Math.max(...items.map((i) => i.prep_minutes)), km),
+    default_budget_inr: user.default_budget ?? null,
   };
 }
 
@@ -77,6 +83,20 @@ export function cartViolation(user: UserProfile, cart: CartState): ServiceError 
   return null;
 }
 
+/**
+ * Non-blocking budget signal. It is surfaced to the client and the agent but never used to reject an add,
+ * so orders above the default budget (including above INR 2,000) keep working.
+ */
+export function budgetFields(c: Pick<CartState, "total_inr" | "default_budget_inr">) {
+  const budget = c.default_budget_inr;
+  const exceeds = budget !== null && c.total_inr > budget;
+  return {
+    default_budget_inr: budget,
+    exceeds_budget: exceeds,
+    budget_warning: exceeds ? `Cart total ₹${c.total_inr} exceeds your ₹${budget} default budget` : null,
+  };
+}
+
 export const toCartView = (c: CartState): CartView => ({
   restaurant: c.restaurant && { id: c.restaurant.id, name: c.restaurant.name, is_open: c.restaurant.is_open },
   items: c.items.map(({ prep_minutes: _p, ...rest }) => rest),
@@ -85,6 +105,7 @@ export const toCartView = (c: CartState): CartView => ({
   total_inr: c.total_inr,
   eta_minutes: c.eta_minutes,
   requires_high_value_confirm: c.total_inr > HIGH_VALUE_THRESHOLD_INR,
+  ...budgetFields(c),
 });
 
 const validQty = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1;
