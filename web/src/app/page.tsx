@@ -173,7 +173,7 @@ export default function Home() {
                   onCombo={() => setComboOpen(true)}
                   onGroup={(id) => setGroupModal({ open: true, restaurantId: id })}
                   cartCount={itemCount}
-                  onOpenCart={openCart}
+                  onOpenCart={openCart} onCityChange={(nextCity) => { setSession((s) => (s ? { ...s, user: { ...s.user, city: nextCity } } : s)); api<{ user: User }>("/api/profile", { token: session.token, method: "PATCH", body: { city: nextCity } }).then(({ user: u }) => setSession((s) => (s ? { ...s, user: u } : s))).catch(() => { }); }}
                 />
               )}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
@@ -181,7 +181,7 @@ export default function Home() {
           </main>
 
           <ActiveOrderPill token={session.token} refreshKey={refreshKey} onOrderChange={refresh} hasCartBar={itemCount > 0} />
-          <CartBar cart={cart} onOpen={() => setCartOpen(true)} />
+          <CartBar cart={cart} onOpen={() => setCartOpen(true)} onClear={() => api<Cart>("/api/cart", { token: session.token, method: "DELETE" }).then(setCart).catch(() => { })} />
           <CartSheet open={cartOpen} onClose={() => setCartOpen(false)}>{sidebar}</CartSheet>
 
           <ProfileDrawer

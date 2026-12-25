@@ -10,7 +10,7 @@ import { FoodImage } from "./FoodImage";
 import { HeroBanner } from "./HeroBanner";
 import { GuardrailBadge } from "./ToolTrace";
 
-const control = "rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100";
+const control = "rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm text-stone-900 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100";
 
 function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
@@ -50,8 +50,8 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col bg-stone-50 shadow-2xl">
+      <div className="tw-fade-in fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" onClick={onClose} />
+      <aside className="tw-slide-right fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col bg-stone-50 shadow-2xl">
         <FoodImage src={foodPhoto(cuisine, id, 800)} cuisine={cuisine} className="h-40 shrink-0" emojiClass="text-7xl">
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
           {onGroup && (
@@ -64,7 +64,7 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
             <h2 className="truncate text-2xl font-extrabold drop-shadow">{name}</h2>
             {menu && (
               <p className="mt-0.5 text-xs text-white/85">
-                {menu.restaurant.cuisine} · <span className="rounded bg-green-600 px-1 font-bold">★ {menu.restaurant.rating.toFixed(1)}</span> · {menu.restaurant.open_hours} · {menu.restaurant.is_open ? "Open now" : "Closed"}
+                {menu.restaurant.cuisine} {"\u00B7"} <span className="rounded bg-green-600 px-1 font-bold">{"\u2605"} {menu.restaurant.rating.toFixed(1)}</span> {"\u00B7"} {menu.restaurant.open_hours} {"\u00B7"} {menu.restaurant.is_open ? "Open now" : "Closed"}
               </p>
             )}
           </div>
@@ -86,6 +86,7 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
           )}
           {menu && dishes.map((d) => <DishCard key={d.id} dish={d} user={user} cuisine={cuisine} canOrder={menu.can_order} onAdded={onCart} />)}
         </div>
+
         {menu && (
           <div className={`grid gap-2 border-t border-stone-200 bg-white p-3 ${cartCount > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
@@ -109,8 +110,16 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
   );
 }
 
-export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, onOpenCart, cartCount = 0 }: {
-  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void; onGroup?: (restaurantId: string) => void; onOpenCart?: () => void; cartCount?: number;
+export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, onOpenCart, cartCount = 0, onCityChange }: {
+  token: string;
+  user: User;
+  onCart: () => void;
+  onAskGenie: (text: string) => void;
+  onCombo?: () => void;
+  onGroup?: (restaurantId: string) => void;
+  onOpenCart?: () => void;
+  cartCount?: number;
+  onCityChange?: (city: string) => void;
 }) {
   const ctx = useGenieContext(user);
   const [city, setCity] = useState<string>(user.city ?? CITIES[0]);
@@ -122,8 +131,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const allergensKey = user.allergens.join(",");
-  useEffect(() => { if (user.city) setCity(user.city); }, [user.city]);
+
   const allergensKey = user.allergens.join(",");
   useEffect(() => { if (user.city) setCity(user.city); }, [user.city]);
 
@@ -155,7 +163,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
         <HeroBanner user={user} ctx={ctx} onAsk={onAskGenie} onCombo={onCombo} />
 
         <section>
-          <h2 className="mb-3 text-lg font-extrabold text-stone-900">What’s on your mind?</h2>
+          <h2 className="mb-3 text-lg font-extrabold text-stone-900">What{"\u2019"}s on your mind?</h2>
           <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
             {[{ name: "", label: "All" }, ...CUISINE_NAMES.map((c) => ({ name: c, label: c }))].map((c) => {
               const active = cuisine === c.name;
@@ -180,10 +188,15 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search restaurants or dishes (biryani, dosa, paneer)" className={`${control} w-full pl-9`} />
             </div>
-            <select className={control} value={city} onChange={(e) => setCity(e.target.value)} aria-label="City">
+            <select
+              className={control}
+              value={city}
+              onChange={(e) => { const next = e.target.value; setCity(next); onCityChange?.(next); }}
+              aria-label="City"
+            >
               {CITIES.map((c) => <option key={c}>{c}</option>)}
             </select>
-            <Toggle on={vegOnly} onChange={setVegOnly}>🟢 Veg only</Toggle>
+            <Toggle on={vegOnly} onChange={setVegOnly}>Veg only</Toggle>
             <Toggle on={openOnly} onChange={setOpenOnly}>Open now</Toggle>
             {loading && <Loader2 size={16} className="animate-spin text-orange-500" />}
           </div>
@@ -209,7 +222,17 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
       </div>
 
       {selected && (
-        <MenuSheet id={selected} token={token} user={user} onGroup={onGroup} onCart={onCart} onOpenCart={onOpenCart} cartCount={cartCount} onClose={() => setSelected(null)} onAsk={(text) => { setSelected(null); onAskGenie(text); }} />
+        <MenuSheet
+          id={selected}
+          token={token}
+          user={user}
+          onGroup={onGroup}
+          onCart={onCart}
+          onOpenCart={onOpenCart}
+          cartCount={cartCount}
+          onClose={() => setSelected(null)}
+          onAsk={(text) => { setSelected(null); onAskGenie(text); }}
+        />
       )}
     </div>
   );
