@@ -88,19 +88,21 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
         </div>
 
         {menu && (
-          <div className="grid grid-cols-2 gap-2 border-t border-stone-200 bg-white p-3">
+          <div className={`grid gap-2 border-t border-stone-200 bg-white p-3 ${cartCount > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
               onClick={() => onAsk(`Tell me about ${name} (${menu.restaurant.id}) and recommend what I should order from its menu.`)}
               className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600"
             >
-              <MessageCircle size={15} /> Ask Genie
+              <MessageCircle size={15} /> {cartCount > 0 ? "Ask Genie" : "Ask Genie about this restaurant"}
             </button>
-            <button
-              onClick={() => { onClose(); onOpenCart?.(); }}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg hover:bg-stone-800"
-            >
-              <ShoppingBag size={15} /> Go to Cart{cartCount > 0 ? ` (${cartCount})` : ""}
-            </button>
+            {cartCount > 0 && (
+              <button
+                onClick={() => { onClose(); onOpenCart?.(); }}
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg hover:bg-stone-800"
+              >
+                <ShoppingBag size={15} /> Go to Cart ({cartCount})
+              </button>
+            )}
           </div>
         )}
       </aside>

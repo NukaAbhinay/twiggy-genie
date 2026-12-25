@@ -22,7 +22,7 @@ type Tab = "browse" | "chat" | "lab";
 const TABS = [
   { id: "browse", label: "Browse", short: "Browse", Icon: Store },
   { id: "chat", label: "Genie Chat", short: "Genie", Icon: MessageCircle },
-  { id: "lab", label: "Safety & MCP Lab", short: "Safety Lab", Icon: FlaskConical },
+  { id: "lab", label: "Safety & MCP Lab", short: "Lab", Icon: FlaskConical },
 ] as const;
 
 export default function Home() {
@@ -81,23 +81,23 @@ export default function Home() {
       <GenieChatProvider token={session.token} userId={user.id}>
         <div className="flex h-dvh w-full flex-col overflow-hidden">
           <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/80 backdrop-blur-xl">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2.5 md:pb-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2 md:gap-x-3 md:px-4 md:py-2.5">
               <div className="flex items-center gap-2">
                 <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-500/30"><Flame size={20} fill="currentColor" /></span>
                 <span className="text-xl font-extrabold tracking-tight text-orange-500">twiggy</span>
                 <span className="hidden rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-orange-700 sm:inline">GENIE</span>
               </div>
 
-              <button onClick={() => setProfileOpen(true)} title="Edit your city, diet and allergens" className="flex max-w-[11rem] items-center gap-1 truncate rounded-full bg-stone-100 px-3 py-1.5 text-sm font-semibold text-stone-800 transition hover:bg-stone-200 sm:max-w-none">
+              <button onClick={() => setProfileOpen(true)} title="Edit your city, diet and allergens" className="hidden max-w-[11rem] items-center gap-1 truncate rounded-full bg-stone-100 px-3 py-1.5 text-sm font-semibold text-stone-800 transition hover:bg-stone-200 sm:flex sm:max-w-none">
                 📍 <span className="truncate">{user.city ?? "Set city"} · {user.diet}</span>
               </button>
 
-              <nav className="order-last -mx-4 flex w-[calc(100%+2rem)] overflow-x-auto px-4 md:order-none md:mx-0 md:w-auto md:flex-1 md:justify-center md:overflow-visible md:px-0" aria-label="Sections">
+              <nav className="order-last -mx-3 flex w-[calc(100%+1.5rem)] px-2 md:order-none md:mx-0 md:w-auto md:flex-1 md:justify-center md:px-0" aria-label="Sections">
                 <div className="flex w-full gap-1 md:w-auto md:rounded-full md:bg-stone-100 md:p-1">
                   {TABS.map(({ id, label, short, Icon }) => (
                     <button
                       key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined}
-                      className={`flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-bold transition md:flex-none md:rounded-full md:border-b-0 md:px-4 md:py-1.5 ${tab === id ? "border-orange-500 text-orange-600 md:bg-white md:shadow-sm" : "border-transparent text-stone-500 hover:text-stone-800"
+                      className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap border-b-2 px-2 py-2 text-xs font-bold transition md:flex-none md:rounded-full md:border-b-0 md:px-4 md:py-1.5 md:text-sm ${tab === id ? "border-orange-500 text-orange-600 md:bg-white md:shadow-sm" : "border-transparent text-stone-500 hover:text-stone-800"
                         }`}
                     >
                       <Icon size={15} />
@@ -109,7 +109,7 @@ export default function Home() {
               </nav>
 
               <div className="ml-auto flex items-center gap-2 pb-1 md:ml-0 md:pb-0">
-                <button onClick={() => setAgentOpen(true)} className="agent-btn flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-3.5 py-2 text-sm font-extrabold text-white shadow-lg shadow-orange-500/30" aria-label="Open voice Agent Mode">
+                <button onClick={() => setAgentOpen(true)} className="agent-btn flex items-center gap-1 rounded-full bg-[#FC8019] px-3 py-1.5 text-xs font-extrabold text-white shadow-md shadow-orange-500/30 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-sm" aria-label="Open voice Agent Mode">
                   <Mic size={15} /> <span className="hidden sm:inline">Agent Mode</span><span className="sm:hidden">Agent</span>
                 </button>
                 <button onClick={() => setCartOpen(true)} className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-600 hover:bg-stone-50 lg:hidden" aria-label="Open cart">
@@ -133,25 +133,7 @@ export default function Home() {
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
             {tab !== "lab" && <aside className="hidden min-h-0 min-w-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
-          </main>
-
-          {/* floating orb: quick way into Agent Mode on phones */}
-          {!agentOpen && tab !== "lab" && (
-            <button
-              onClick={() => setAgentOpen(true)} aria-label="Open voice Agent Mode"
-              className={`fixed right-4 z-30 grid h-14 w-14 place-items-center rounded-full bg-[#09090E] text-2xl shadow-2xl ring-2 ring-orange-500 lg:hidden ${itemCount > 0 ? "bottom-44" : "bottom-24"}`}
-            >
-              <span className="absolute inset-0 animate-ping rounded-full ring-2 ring-orange-400/60" />
-              🎙️
-            </button>
-          )}
-
-          <CartBar cart={cart} onOpen={() => setCartOpen(true)} />
-          <CartSheet open={cartOpen} onClose={() => setCartOpen(false)}>{sidebar}</CartSheet>
-
-          <ProfileDrawer
-            open={profileOpen} user={user} token={session.token}
-            onClose={() => setProfileOpen(false)} onSaved={(u) => setSession({ token: session.token, user: u })} onLogout={logout}
+          </main> onLogout={logout}
           />
 
           <ComboBuilderModal open={comboOpen} onClose={() => setComboOpen(false)} onBuild={(text) => { setComboOpen(false); askGenie(text); }} />
