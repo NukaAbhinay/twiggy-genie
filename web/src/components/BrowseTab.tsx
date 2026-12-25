@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, MessageCircle, Search, Users, X } from "lucide-react";
+import { Loader2, MessageCircle, Search, ShoppingBag, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, CITIES, unwrapCatalog, type MenuData, type RestaurantSummary, type SearchData, type User } from "@/lib/api";
 import { CUISINE_NAMES, foodPhoto } from "@/lib/foodVisuals";
@@ -24,8 +24,10 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (v: boolean
 }
 
 /** Slide-over menu for one restaurant: photo header, Swiggy-style dish cards with ADD / stepper. */
-function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup }: {
+function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCart, cartCount = 0 }: {
   onGroup?: (restaurantId: string) => void;
+  onOpenCart?: () => void;
+  cartCount?: number;
   id: string; token: string; user: User; onClose: () => void; onCart: () => void; onAsk: (text: string) => void;
 }) {
   const [menu, setMenu] = useState<MenuData | null>(null);
@@ -86,12 +88,18 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup }: {
         </div>
 
         {menu && (
-          <div className="border-t border-stone-200 bg-white p-3">
+          <div className="grid grid-cols-2 gap-2 border-t border-stone-200 bg-white p-3">
             <button
               onClick={() => onAsk(`Tell me about ${name} (${menu.restaurant.id}) and recommend what I should order from its menu.`)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-500 py-3 text-sm font-extrabold uppercase tracking-wide text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#FC8019] px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg shadow-orange-500/25 hover:bg-orange-600"
             >
-              <MessageCircle size={16} /> Ask Genie about this restaurant
+              <MessageCircle size={15} /> Ask Genie
+            </button>
+            <button
+              onClick={() => { onClose(); onOpenCart?.(); }}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-3 py-3 text-xs font-extrabold uppercase tracking-wide text-white shadow-lg hover:bg-stone-800"
+            >
+              <ShoppingBag size={15} /> Go to Cart{cartCount > 0 ? ` (${cartCount})` : ""}
             </button>
           </div>
         )}
@@ -100,8 +108,8 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup }: {
   );
 }
 
-export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup }: {
-  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void; onGroup?: (restaurantId: string) => void;
+export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, onOpenCart, cartCount = 0 }: {
+  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void; onGroup?: (restaurantId: string) => void; onOpenCart?: () => void; cartCount?: number;
 }) {
   const ctx = useGenieContext(user);
   const [city, setCity] = useState<string>(user.city ?? CITIES[0]);
@@ -196,7 +204,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup }:
       </div>
 
       {selected && (
-        <MenuSheet id={selected} token={token} user={user} onGroup={onGroup} onCart={onCart} onClose={() => setSelected(null)} onAsk={(text) => { setSelected(null); onAskGenie(text); }} />
+        <MenuSheet id={selected} token={token} user={user} onGroup={onGroup} onCart={onCart} onOpenCart={onOpenCart} cartCount={cartCount} onClose={() => setSelected(null)} onAsk={(text) => { setSelected(null); onAskGenie(text); }} />
       )}
     </div>
   );

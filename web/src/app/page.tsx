@@ -129,7 +129,7 @@ export default function Home() {
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
               </div>
-              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} onGroup={(id) => setGroupModal({ open: true, restaurantId: id })} />}
+              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} onGroup={(id) => setGroupModal({ open: true, restaurantId: id })} cartCount={itemCount} onOpenCart={() => { if (window.innerWidth < 1024) setCartOpen(true); }} />}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
             {tab !== "lab" && <aside className="hidden min-h-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
