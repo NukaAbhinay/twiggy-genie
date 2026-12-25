@@ -92,11 +92,18 @@ export default function Home() {
     if (clearCartFirst) {
       api<Cart>("/api/cart", { token: session.token, method: "DELETE" }).then(setCart).catch(() => { });
     }
-    setSession((s) => (s ? { ...s, user: { ...s.user, city: nextCity, address: nextAddr } } : s));
+    let savedCityAddr = "";
+    try { savedCityAddr = (JSON.parse(localStorage.getItem("twiggy_city_addresses_v1") || "{}") as Record<string, string>)[nextCity] || ""; } catch {}
+    const meta = CITY_META[nextCity];
+    setSession((s) => (s ? { ...s, user: { ...s.user, city: nextCity, ...(savedCityAddr ? { address: savedCityAddr } : {}) } } : s));
     api<{ user: User }>("/api/profile", {
       token: session.token,
       method: "PATCH",
-      body: { city: nextCity, address: nextAddr },
+      body: {
+        city: nextCity,
+        ...(meta ? { lat: meta.lat, lng: meta.lng } : {}),
+        ...(savedCityAddr ? { address: savedCityAddr } : {}),
+      },
     })
       .then(({ user: u }) => setSession((s) => (s ? { ...s, user: u } : s)))
       .catch(() => { });
@@ -113,6 +120,11 @@ export default function Home() {
     }
     applyCity(nextCity);
   };
+
+  const [outOfZone, setOutOfZone] = useState<{ distKm: number; nearestCity: string } | null>(null);
+  const [waitlistJoined, setWaitlistJoined] = useState<boolean>(() => {
+    try { return localStorage.getItem("twiggy_city_waitlist") === "1"; } catch { return false; }
+  });
 
   const detectLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -134,9 +146,11 @@ export default function Home() {
           if (d < bestDist) { bestDist = d; bestCity = c; }
         }
         if (bestDist <= 80) {
+          setOutOfZone(null);
           selectCity(bestCity);
         } else {
-          setLocStatus(`Location not reachable yet (${Math.round(bestDist)} km from nearest hub ${bestCity}). Pick a serviceable city below:`);
+          setLocStatus(null);
+          setOutOfZone({ distKm: Math.round(bestDist), nearestCity: bestCity });
         }
       },
       () => {
@@ -155,7 +169,7 @@ export default function Home() {
   const checkout = () => askGenie("Check out my cart and show me the bill");
   const sidebar = (
     <>
-      <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onOrderPlaced={refresh} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
+      <CartPanel token={session.token} cart={cart} user={user} onUserUpdate={(u) => setSession((s) => (s ? { ...s, user: u } : s))} onCart={setCart} onCheckout={checkout} onOrderPlaced={refresh} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
       <TasteDnaCard token={session.token} refreshKey={refreshKey} onReorder={() => askGenie("Order my usual")} />
       <RecentOrders token={session.token} refreshKey={refreshKey} />
     </>
@@ -198,6 +212,36 @@ export default function Home() {
                         {locating ? "Detecting GPS..." : "Use my current location"}
                       </button>
 
+                      {outOfZone && (
+                        <div className="mt-2.5 rounded-2xl border border-orange-200 bg-gradient-to-b from-orange-50/90 to-white p-3 text-center">
+                          <svg viewBox="0 0 120 64" className="mx-auto h-14 w-28" aria-hidden="true">
+                            <ellipse cx="60" cy="57" rx="44" ry="5" fill="#FDE6D2" />
+                            <path d="M22 44h34l8-14h12l6 10h8v6H22z" fill="#FC8019" />
+                            <rect x="24" y="30" width="18" height="14" rx="3" fill="#152421" />
+                            <circle cx="34" cy="48" r="7" fill="#1F2937" /><circle cx="34" cy="48" r="3" fill="#FFF" />
+                            <circle cx="78" cy="48" r="7" fill="#1F2937" /><circle cx="78" cy="48" r="3" fill="#FFF" />
+                            <circle cx="96" cy="20" r="11" fill="#1BA672" />
+                            <path d="M96 13c-3 0-5 2.2-5 5 0 3.7 5 9 5 9s5-5.3 5-9c0-2.8-2-5-5-5zm0 6.8a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z" fill="#FFF" />
+                            <path d="M12 36h6M9 41h9" stroke="#F59E0B" strokeWidth="2.5" strokeLinecap="round" />
+                          </svg>
+                          <p className="mt-1 text-xs font-extrabold text-stone-900">We{"\u2019"}re not in your city yet!</p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-stone-600">
+                            You{"\u2019"}re ~{outOfZone.distKm} km from our {outOfZone.nearestCity} hub. Hang tight {"\u2014"} we{"\u2019"}ll notify you the moment Twiggy lands here!
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => { setWaitlistJoined(true); try { localStorage.setItem("twiggy_city_waitlist", "1"); } catch {} }}
+                            className={`mt-2 w-full rounded-xl py-1.5 text-[11px] font-extrabold transition ${
+                              waitlistJoined
+                                ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                : "bg-[#152421] text-white hover:bg-stone-800"
+                            }`}
+                          >
+                            {waitlistJoined ? "\u2713 You\u2019re on the waitlist! We\u2019ll notify you" : "\u{1F514} Notify me when we launch"}
+                          </button>
+                        </div>
+                      )}
+
                       {locStatus && (
                         <div className="mt-2.5 rounded-xl bg-amber-50 p-2.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200">
                           <p>{locStatus}</p>
@@ -230,7 +274,7 @@ export default function Home() {
                         })}
                       </div>
                       <p className="mt-2.5 px-1 text-[10px] text-stone-400">
-                        Delivering to: <span className="font-semibold text-stone-600">{user.address || CITY_META[user.city ?? "Bengaluru"]?.addr}</span>
+                        Delivering to: <span className="font-semibold text-stone-600">{user.address && user.city && user.address.toLowerCase().includes(user.city.toLowerCase()) ? user.address : `No address saved in ${user.city ?? "this city"} yet`}</span>
                       </p>
                     </div>
                   </>

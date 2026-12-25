@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Clock, Lock, Minus, Plus, ShoppingBag, Sparkles, Trash2, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, Lock, MapPin, Minus, Plus, ShoppingBag, Sparkles, Trash2, Users } from "lucide-react";
 import { useState } from "react";
-import { api, type Cart } from "@/lib/api";
+import { api, type Cart, type User } from "@/lib/api";
 import { dishCuisine, dishPhoto } from "@/lib/foodVisuals";
 import { VegMark } from "./ChatCards";
 import { FoodImage } from "./FoodImage";
@@ -21,10 +21,35 @@ interface PlacedOrder {
   order_id: string;
 }
 
-/** Live cart with direct manual checkout (same backend confirmation_id guardrails) + Genie checkout + Group Order. */
-export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPlaced }: {
+const CITY_INFO: Record<string, { lat: number; lng: number; areas: string[] }> = {
+  Bengaluru: { lat: 12.9716, lng: 77.5946, areas: ["Indiranagar", "Koramangala", "HSR Layout"] },
+  Hyderabad: { lat: 17.385, lng: 78.4867, areas: ["Jubilee Hills", "Gachibowli", "Banjara Hills"] },
+  Mumbai: { lat: 19.076, lng: 72.8777, areas: ["Bandra West", "Andheri West", "Powai"] },
+  Delhi: { lat: 28.6139, lng: 77.209, areas: ["Connaught Place", "Hauz Khas", "Saket"] },
+  Pune: { lat: 18.5204, lng: 73.8567, areas: ["Koregaon Park", "Baner", "Viman Nagar"] },
+  Chennai: { lat: 13.0827, lng: 80.2707, areas: ["Anna Nagar", "T. Nagar", "Adyar"] },
+};
+
+const ADDR_KEY = "twiggy_city_addresses_v1";
+
+function loadCityAddresses(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(ADDR_KEY) || "{}"); } catch { return {}; }
+}
+
+function saveCityAddress(city: string, addr: string) {
+  try {
+    const map = loadCityAddresses();
+    map[city] = addr;
+    localStorage.setItem(ADDR_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+/** Live cart with per-city delivery address verification, direct manual checkout (same backend confirmation_id guardrails), Genie checkout & Group Order. */
+export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPlaced, user, onUserUpdate }: {
   onGroup?: () => void;
   onOrderPlaced?: () => void;
+  user?: User;
+  onUserUpdate?: (u: User) => void;
   token: string; cart: Cart | null; onCart: (c: Cart) => void; onCheckout: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +57,19 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
   const [highValChecked, setHighValChecked] = useState(false);
   const [working, setWorking] = useState(false);
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+  const [needsAddress, setNeedsAddress] = useState(false);
+  const [addrInput, setAddrInput] = useState("");
+
+  const activeCity = user?.city ?? "Bengaluru";
+  const cityInfo = CITY_INFO[activeCity] ?? CITY_INFO.Bengaluru;
+
+  function hasValidCityAddress(): boolean {
+    const saved = loadCityAddresses();
+    if (saved[activeCity]?.trim()) return true;
+    // Allow if the user's saved profile address explicitly mentions the active city
+    if (user?.address && user.address.toLowerCase().includes(activeCity.toLowerCase())) return true;
+    return false;
+  }
 
   async function edit(fn: () => Promise<Cart>) {
     try {
@@ -49,7 +87,7 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
   const clear = () => edit(() => api<Cart>("/api/cart", { token, method: "DELETE" }));
   const has = !!cart && cart.items.length > 0;
 
-  async function startManualPreview() {
+  async function runPreview() {
     setWorking(true);
     setError(null);
     setHighValChecked(false);
@@ -59,6 +97,43 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      setWorking(false);
+    }
+  }
+
+  async function startManualPreview() {
+    if (!hasValidCityAddress()) {
+      setNeedsAddress(true);
+      setError(null);
+      return;
+    }
+    await runPreview();
+  }
+
+  async function saveAddressAndPreview() {
+    const trimmed = addrInput.trim();
+    if (trimmed.length < 4) {
+      setError(`Please enter your flat/street address in ${activeCity}.`);
+      return;
+    }
+    const fullAddr = trimmed.toLowerCase().includes(activeCity.toLowerCase()) ? trimmed : `${trimmed}, ${activeCity}`;
+    setWorking(true);
+    setError(null);
+    try {
+      const { user: updatedUser } = await api<{ user: User }>("/api/profile", {
+        token,
+        method: "PATCH",
+        body: { city: activeCity, address: fullAddr, lat: cityInfo.lat, lng: cityInfo.lng },
+      });
+      saveCityAddress(activeCity, fullAddr);
+      onUserUpdate?.(updatedUser);
+      setNeedsAddress(false);
+      // Refresh cart so ETA recalculates with synced city coordinates
+      const freshCart = await api<Cart>("/api/cart", { token });
+      onCart(freshCart);
+      await runPreview();
+    } catch (e) {
+      setError((e as Error).message);
       setWorking(false);
     }
   }
@@ -78,7 +153,8 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
       });
       setPreview(null);
       setHighValChecked(false);
-      setPlacedOrderId(placed.order_id); window.dispatchEvent(new Event("twiggy:order-placed"));
+      setPlacedOrderId(placed.order_id);
+      window.dispatchEvent(new Event("twiggy:order-placed"));
       const updated = await api<Cart>("/api/cart", { token });
       onCart(updated);
       onOrderPlaced?.();
@@ -173,16 +249,72 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
           </div>
 
           <div className="sticky bottom-0 mt-3 border-t border-stone-100 bg-white/95 p-3 backdrop-blur">
-            {preview ? (
+            {needsAddress ? (
+              <div className="space-y-2.5 rounded-xl border border-orange-200 bg-orange-50/70 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                  <MapPin size={14} className="text-[#FC8019]" />
+                  <span>Add delivery address in {activeCity}</span>
+                </div>
+                <p className="text-[11px] text-stone-600">
+                  You don{"\u2019"}t have a saved address in <strong>{activeCity}</strong> yet. Enter where we should deliver this order:
+                </p>
+                <input
+                  type="text"
+                  value={addrInput}
+                  onChange={(e) => setAddrInput(e.target.value)}
+                  placeholder={`Flat / Street, ${cityInfo.areas[0]}, ${activeCity}`}
+                  className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-900 outline-none focus:border-[#FC8019] focus:ring-2 focus:ring-orange-100"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {cityInfo.areas.map((area) => (
+                    <button
+                      key={area}
+                      type="button"
+                      onClick={() => setAddrInput(`${area}, ${activeCity}`)}
+                      className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:border-orange-300 hover:text-orange-700"
+                    >
+                      + {area}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={working || addrInput.trim().length < 4}
+                    onClick={saveAddressAndPreview}
+                    className="flex-1 rounded-xl bg-[#FC8019] px-3 py-2 text-xs font-extrabold text-white shadow hover:bg-orange-600 disabled:opacity-45"
+                  >
+                    {working ? "Saving..." : "Save address & continue"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={working}
+                    onClick={() => setNeedsAddress(false)}
+                    className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : preview ? (
               <div className="space-y-2.5 rounded-xl border border-orange-200 bg-orange-50/70 p-3">
                 <div className="flex items-center justify-between text-xs font-bold text-stone-800">
                   <span>Confirm direct order</span>
                   <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-orange-700 ring-1 ring-orange-200">5m lock</span>
                 </div>
-                <p className="flex items-start gap-1.5 text-xs text-stone-600">
-                  <Lock size={12} className="mt-0.5 shrink-0 text-green-600" />
-                  <span>Delivering to <strong className="text-stone-800">{preview.delivery_address}</strong> (~{preview.eta_minutes} mins)</span>
-                </p>
+                <div className="flex items-start justify-between gap-2 text-xs text-stone-600">
+                  <p className="flex items-start gap-1.5">
+                    <Lock size={12} className="mt-0.5 shrink-0 text-green-600" />
+                    <span>Delivering to <strong className="text-stone-800">{preview.delivery_address}</strong> (~{preview.eta_minutes} mins)</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setPreview(null); setAddrInput(preview.delivery_address); setNeedsAddress(true); }}
+                    className="shrink-0 text-[11px] font-bold text-orange-600 hover:underline"
+                  >
+                    Change
+                  </button>
+                </div>
                 {preview.requires_high_value_confirm && (
                   <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-amber-100/80 p-2 text-xs font-semibold text-amber-900">
                     <input
