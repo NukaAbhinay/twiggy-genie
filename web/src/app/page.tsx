@@ -1,7 +1,7 @@
 "use client";
 
 import { Flame, FlaskConical, Loader2, MessageCircle, Mic, ShoppingBag, Store } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentModeOverlay } from "@/components/AgentModeOverlay";
 import { AuthScreen } from "@/components/AuthScreen";
 import { BrowseTab } from "@/components/BrowseTab";
@@ -34,12 +34,13 @@ export default function Home() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [cartFlash, setCartFlash] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [comboOpen, setComboOpen] = useState(false);
   const [groupModal, setGroupModal] = useState<{ open: boolean; restaurantId?: string }>({ open: false });
+  const sidebarRef = useRef<HTMLElement>(null);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
-  // Restore a saved session; drop it if the token is no longer valid.
   useEffect(() => {
     const token = tokenStore.get();
     if (!token) return void setBooting(false);
@@ -49,7 +50,6 @@ export default function Home() {
       .finally(() => setBooting(false));
   }, []);
 
-  // One cart fetch shared by the sidebar, the mobile bar, the drawer and every dish card.
   const token = session?.token;
   useEffect(() => {
     if (!token) return;
@@ -59,8 +59,17 @@ export default function Home() {
   const login = (t: string, user: User) => { tokenStore.set(t); setSession({ token: t, user }); setTab("browse"); };
   const logout = () => { tokenStore.clear(); setSession(null); setCart(null); setProfileOpen(false); setAgentOpen(false); };
 
-  /** Switches to the chat tab and sends a prompt (Browse "Ask Genie", hero pills, Safety Lab traps). */
   const askGenie = useCallback((text: string) => { setPrompt({ id: Date.now(), text }); setTab("chat"); setCartOpen(false); }, []);
+
+  const openCart = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setCartOpen(true);
+    } else {
+      sidebarRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      setCartFlash(true);
+      setTimeout(() => setCartFlash(false), 1200);
+    }
+  }, []);
 
   if (booting) return <div className="flex h-dvh items-center justify-center text-stone-400"><Loader2 className="animate-spin" /></div>;
   if (!session) return <AuthScreen onAuth={login} />;
@@ -70,7 +79,9 @@ export default function Home() {
   const checkout = () => askGenie("Check out my cart and show me the bill");
   const sidebar = (
     <>
-      <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
+      <div className={cartFlash ? "rounded-2xl ring-2 ring-[#FC8019] ring-offset-2 transition" : "transition"}>
+        <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
+      </div>
       <TasteDnaCard token={session.token} refreshKey={refreshKey} onReorder={() => askGenie("Order my usual")} />
       <RecentOrders token={session.token} refreshKey={refreshKey} />
     </>
@@ -80,60 +91,113 @@ export default function Home() {
     <CartProvider value={{ token: session.token, cart, setCart }}>
       <GenieChatProvider token={session.token} userId={user.id}>
         <div className="flex h-dvh w-full flex-col overflow-hidden">
-          <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/80 backdrop-blur-xl">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-2 md:gap-x-3 md:px-4 md:py-2.5">
-              <div className="flex items-center gap-2">
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 text-white shadow-md shadow-orange-500/30"><Flame size={20} fill="currentColor" /></span>
-                <span className="text-xl font-extrabold tracking-tight text-orange-500">twiggy</span>
+          <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 md:px-4 md:py-2.5">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#FC8019] text-white shadow-md shadow-orange-500/30 md:h-9 md:w-9">
+                  <Flame size={18} fill="currentColor" />
+                </span>
+                <span className="text-lg font-extrabold tracking-tight text-[#FC8019] md:text-xl">twiggy</span>
                 <span className="hidden rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-orange-700 sm:inline">GENIE</span>
+                <button
+                  onClick={() => setProfileOpen(true)}
+                  title="Edit your city, diet and allergens"
+                  className="hidden items-center gap-1 truncate rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-800 transition hover:bg-stone-200 lg:flex"
+                >
+                  <span className="truncate">{user.city ?? "Set city"} {"\u00B7"} {user.diet}</span>
+                </button>
               </div>
 
-              <button onClick={() => setProfileOpen(true)} title="Edit your city, diet and allergens" className="hidden max-w-[11rem] items-center gap-1 truncate rounded-full bg-stone-100 px-3 py-1.5 text-sm font-semibold text-stone-800 transition hover:bg-stone-200 sm:flex sm:max-w-none">
-                📍 <span className="truncate">{user.city ?? "Set city"} · {user.diet}</span>
-              </button>
-
-              <nav className="order-last -mx-3 flex w-[calc(100%+1.5rem)] px-2 md:order-none md:mx-0 md:w-auto md:flex-1 md:justify-center md:px-0" aria-label="Sections">
-                <div className="flex w-full gap-1 md:w-auto md:rounded-full md:bg-stone-100 md:p-1">
-                  {TABS.map(({ id, label, short, Icon }) => (
-                    <button
-                      key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined}
-                      className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap border-b-2 px-2 py-2 text-xs font-bold transition md:flex-none md:rounded-full md:border-b-0 md:px-4 md:py-1.5 md:text-sm ${tab === id ? "border-orange-500 text-orange-600 md:bg-white md:shadow-sm" : "border-transparent text-stone-500 hover:text-stone-800"
-                        }`}
-                    >
-                      <Icon size={15} />
-                      <span className="md:hidden">{short}</span>
-                      <span className="hidden md:inline">{label}</span>
-                    </button>
-                  ))}
-                </div>
+              <nav className="hidden md:flex md:rounded-full md:bg-stone-100 md:p-1" aria-label="Sections">
+                {TABS.map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    onClick={() => setTab(id)}
+                    aria-current={tab === id ? "page" : undefined}
+                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-bold transition ${tab === id ? "bg-white text-orange-600 shadow-sm" : "text-stone-500 hover:text-stone-800"}`}
+                  >
+                    <Icon size={15} /> {label}
+                  </button>
+                ))}
               </nav>
 
-              <div className="ml-auto flex items-center gap-2 pb-1 md:ml-0 md:pb-0">
-                <button onClick={() => setAgentOpen(true)} className="agent-btn flex items-center gap-1 rounded-full bg-[#FC8019] px-3 py-1.5 text-xs font-extrabold text-white shadow-md shadow-orange-500/30 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-sm" aria-label="Open voice Agent Mode">
-                  <Mic size={15} /> <span className="hidden sm:inline">Agent Mode</span><span className="sm:hidden">Agent</span>
+              <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+                <button
+                  onClick={() => setAgentOpen(true)}
+                  className="agent-btn flex items-center gap-1 rounded-full bg-[#FC8019] px-2.5 py-1.5 text-xs font-extrabold text-white shadow-md shadow-orange-500/30 sm:px-3.5 sm:py-2 sm:text-sm"
+                  aria-label="Open voice Agent Mode"
+                >
+                  <Mic size={14} /> <span className="hidden sm:inline">Agent Mode</span><span className="sm:hidden">Agent</span>
                 </button>
-                <button onClick={() => setCartOpen(true)} className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-600 hover:bg-stone-50 lg:hidden" aria-label="Open cart">
+                <button
+                  onClick={() => setCartOpen(true)}
+                  className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-700 hover:bg-stone-50 lg:hidden"
+                  aria-label="Open cart"
+                >
                   <ShoppingBag size={16} />
-                  {itemCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white">{itemCount}</span>}
+                  {itemCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FC8019] px-1 text-[10px] font-bold text-white">
+                      {itemCount}
+                    </span>
+                  )}
                 </button>
-                <button onClick={() => setProfileOpen(true)} className="grid h-9 w-9 place-items-center rounded-full bg-stone-900 text-sm font-extrabold uppercase text-white hover:bg-stone-700" aria-label="Open profile">
+                <button
+                  onClick={() => setProfileOpen(true)}
+                  className="grid h-8 w-8 place-items-center rounded-full bg-stone-900 text-xs font-extrabold uppercase text-white hover:bg-stone-700 md:h-9 md:w-9 md:text-sm"
+                  aria-label="Open profile"
+                >
                   {(user.name ?? user.email ?? "G").charAt(0)}
                 </button>
               </div>
             </div>
+
+            {/* Compact 3-column mobile nav bar (never overflows even at 280px width) */}
+            <nav className="grid grid-cols-3 border-t border-stone-100 md:hidden" aria-label="Mobile sections">
+              {TABS.map(({ id, short, Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setTab(id)}
+                  aria-current={tab === id ? "page" : undefined}
+                  className={`flex items-center justify-center gap-1 border-b-2 py-2 text-xs font-bold transition ${tab === id ? "border-[#FC8019] text-[#FC8019]" : "border-transparent text-stone-500"}`}
+                >
+                  <Icon size={14} /> {short}
+                </button>
+              ))}
+            </nav>
           </header>
 
           <main className={`min-h-0 min-w-0 flex-1 overflow-hidden ${tab !== "lab" ? "lg:grid lg:grid-cols-[minmax(0,1fr)_380px]" : ""} ${itemCount > 0 ? "pb-20 lg:pb-0" : ""}`}>
             <div className={`h-full min-h-0 min-w-0 overflow-hidden ${tab !== "lab" ? "lg:border-r lg:border-stone-200" : ""}`}>
-              {/* Chat stays mounted across tab switches so a streaming reply and the conversation are never lost. */}
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
               </div>
-              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} onGroup={(id) => setGroupModal({ open: true, restaurantId: id })} cartCount={itemCount} onOpenCart={() => { if (window.innerWidth < 1024) setCartOpen(true); }} />}
+              {tab === "browse" && (
+                <BrowseTab
+                  token={session.token}
+                  user={user}
+                  onCart={refresh}
+                  onAskGenie={askGenie}
+                  onCombo={() => setComboOpen(true)}
+                  onGroup={(id) => setGroupModal({ open: true, restaurantId: id })}
+                  cartCount={itemCount}
+                  onOpenCart={openCart}
+                />
+              )}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
-            {tab !== "lab" && <aside className="hidden min-h-0 min-w-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
-          </main> onLogout={logout}
+            {tab !== "lab" && (
+              <aside ref={sidebarRef} className="hidden min-h-0 min-w-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">
+                {sidebar}
+              </aside>
+            )}
+          </main>
+
+          <CartBar cart={cart} onOpen={() => setCartOpen(true)} />
+          <CartSheet open={cartOpen} onClose={() => setCartOpen(false)}>{sidebar}</CartSheet>
+
+          <ProfileDrawer
+            open={profileOpen} user={user} token={session.token}
+            onClose={() => setProfileOpen(false)} onSaved={(u) => setSession({ token: session.token, user: u })} onLogout={logout}
           />
 
           <ComboBuilderModal open={comboOpen} onClose={() => setComboOpen(false)} onBuild={(text) => { setComboOpen(false); askGenie(text); }} />

@@ -86,7 +86,6 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
           )}
           {menu && dishes.map((d) => <DishCard key={d.id} dish={d} user={user} cuisine={cuisine} canOrder={menu.can_order} onAdded={onCart} />)}
         </div>
-
         {menu && (
           <div className={`grid gap-2 border-t border-stone-200 bg-white p-3 ${cartCount > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
             <button
