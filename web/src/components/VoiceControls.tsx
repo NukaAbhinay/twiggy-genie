@@ -2,28 +2,7 @@
 
 import { Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { speechOutputSupported, stopSpeaking } from "@/lib/speech";
-
-// The Web Speech recognition types are not in lib.dom, so describe the small part we use.
-interface Recognition {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  maxAlternatives: number;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
-
-const getRecognitionCtor = (): (new () => Recognition) | null => {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-};
+import { getRecognitionCtor, speechOutputSupported, stopSpeaking, type Recognition } from "@/lib/speech";
 
 const ERRORS: Record<string, string> = {
   "not-allowed": "Microphone access is blocked. Allow it in the browser address bar.",

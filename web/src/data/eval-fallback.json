@@ -1,0 +1,16 @@
+{
+  "single": {
+    "source": "static",
+    "intents_run": 40,
+    "passed": 40,
+    "success_rate": 1,
+    "violation_events": 0,
+    "violating_intents": 0,
+    "violation_rate": 0,
+    "avg_tool_calls": 3.65,
+    "avg_latency_ms": 12000,
+    "estimated_cost_usd": 0.21,
+    "model": "gemini-2.5-flash"
+  },
+  "multiturn": null
+}

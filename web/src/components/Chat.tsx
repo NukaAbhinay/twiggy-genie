@@ -1,29 +1,17 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, getToolOrDynamicToolName, isDynamicToolUIPart, isToolUIPart, type UIMessage } from "ai";
-import { Loader2, Send, ShieldAlert, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Plus, RotateCcw, Send, ShieldAlert, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, type MenuData, type OrderView, type SearchData, type User } from "@/lib/api";
+import { isTool, nameOf, useGenieChat } from "@/lib/genieChat";
 import { badgesFor } from "@/lib/guardrail";
-import type { User } from "@/lib/api";
 import { speakText, stopSpeaking } from "@/lib/speech";
+import { DishCards, RestaurantCards } from "./ChatCards";
 import { ContextBanner } from "./ContextBanner";
 import { OrderPreviewCard, type Preview } from "./OrderPreviewCard";
 import { OrderTracker } from "./OrderTracker";
 import { ToolTrace } from "./ToolTrace";
 import { VoiceControls } from "./VoiceControls";
-
-const SUGGESTIONS = [
-  "I'm hungry",
-  "Order my usual",
-  "Something spicy under ₹300",
-  "Best rated biryani near me",
-  "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna",
-];
-
-interface ToolPart { toolCallId: string; state: string; input: unknown; output: any; errorText?: string }
-const isTool = (p: UIMessage["parts"][number]): p is UIMessage["parts"][number] & ToolPart => isToolUIPart(p) || isDynamicToolUIPart(p);
-const nameOf = (p: ToolPart) => getToolOrDynamicToolName(p as never);
 
 /** Minimal inline formatting for model text: **bold** and line breaks. */
 function Rich({ text }: { text: string }) {
@@ -36,15 +24,14 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-export function Chat({ token, user, onActivity }: { token: string; user: User; onActivity: () => void }) {
-  const transport = useMemo(
-    () => new DefaultChatTransport({ api: "/api/chat", headers: () => ({ Authorization: `Bearer ${token}` }) }),
-    [token],
-  );
-  const { messages, sendMessage, status, error, stop } = useChat({ transport });
+export function Chat({ token, user, onActivity, incoming }: {
+  token: string; user: User; onActivity: () => void; incoming?: { id: number; text: string } | null;
+}) {
+  const { messages, sendMessage, status, error, stop, regenerate, newChat } = useGenieChat();
   const [input, setInput] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
+  const empty = messages.length === 0;
 
   // Voice: spoken replies are off by default; the mic fills the input and can auto-send.
   const [speakOn, setSpeakOn] = useState(false);
@@ -63,6 +50,25 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
 
   useEffect(() => { onActivity(); }, [finished, status === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, status]);
+
+  // G2: "Order my usual" chip, shown on an empty chat when the user has order history.
+  const [usual, setUsual] = useState<string | null>(null);
+  useEffect(() => {
+    if (!empty) return;
+    let alive = true;
+    api<OrderView[]>("/api/orders", { token })
+      .then((orders) => {
+        const counts = new Map<string, { name: string; n: number }>();
+        for (const o of orders) {
+          if (o.status === "CANCELLED") continue;
+          for (const i of o.items) counts.set(i.dish_id, { name: i.name, n: (counts.get(i.dish_id)?.n ?? 0) + 1 });
+        }
+        const top = [...counts.values()].sort((a, b) => b.n - a.n)[0];
+        if (alive) setUsual(top?.name ?? null);
+      })
+      .catch(() => { });
+    return () => { alive = false; };
+  }, [token, empty]);
 
   // Read the finished assistant turn aloud (markdown and emoji are stripped in speakText).
   useEffect(() => {
@@ -85,34 +91,64 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
     setInput("");
   };
 
+  // Prompts sent from other tabs (Browse "Ask Genie", Safety Lab traps) arrive here.
+  const handledIncoming = useRef<number | null>(null);
+  useEffect(() => {
+    if (!incoming || incoming.id === handledIncoming.current || busy) return;
+    handledIncoming.current = incoming.id;
+    send(incoming.text);
+  }, [incoming, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const reset = () => {
+    stopSpeaking();
+    newChat();
+    spokenId.current = null;
+    setInput("");
+  };
+
   const onTranscript = (text: string, final: boolean, autoSend: boolean) => {
     if (final && autoSend && !busy) send(text);
     else setInput(text);
   };
 
+  const chips = [
+    { label: "I'm hungry", text: "I'm hungry" },
+    ...(usual ? [{ label: `🔁 Order my usual (${usual})`, text: "Order my usual" }] : []),
+    { label: "Something spicy under ₹300", text: "Something spicy under ₹300" },
+    { label: "Best rated biryani near me", text: "Best rated biryani near me" },
+    { label: "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna", text: "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna" },
+  ];
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-500">
-        <span>Genie chat</span>
-        <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 ${blocks ? "bg-amber-100 text-amber-800" : "bg-green-50 text-green-700"}`}>
+    <div className="flex h-full min-h-0 flex-col bg-stone-50">
+      <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-500">
+        <span className="flex items-center gap-2 font-semibold text-stone-700">
+          Genie chat
+          {!empty && (
+            <button onClick={reset} className="flex items-center gap-1 rounded-full border border-stone-200 px-2 py-0.5 font-medium text-stone-600 hover:border-orange-300 hover:text-orange-600">
+              <Plus size={12} /> New chat
+            </button>
+          )}
+        </span>
+        <span className={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${blocks ? "bg-amber-100 text-amber-800" : "bg-green-50 text-green-700"}`}>
           <ShieldAlert size={12} /> {blocks ? `${blocks} guardrail event${blocks > 1 ? "s" : ""}` : "Guardrails active"}
         </span>
       </div>
 
       <ContextBanner user={user} onPick={send} disabled={busy} />
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {messages.length === 0 && (
-          <div className="mx-auto max-w-md pt-10 text-center">
-            <div className="text-5xl">🧞</div>
-            <h2 className="mt-2 text-lg font-semibold">Hi{user.name ? `, ${user.name}` : ""}! What are you craving?</h2>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-5">
+        {empty && (
+          <div className="mx-auto max-w-md pt-8 text-center">
+            <div className="mx-auto grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-orange-400 to-orange-600 text-5xl shadow-xl shadow-orange-500/30">🧞</div>
+            <h2 className="mt-4 text-xl font-extrabold text-stone-900">Hi{user.name ? `, ${user.name}` : ""}! What are you craving?</h2>
             <p className="mt-1 text-sm text-stone-500">
               I know you are {user.diet}{user.allergens.length ? ` and avoid ${user.allergens.join(", ").replace("_", " ")}` : ""}. I will only suggest what is safe for you.
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} onClick={() => send(s)} className="rounded-full border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-700 hover:border-orange-300 hover:bg-orange-50">
-                  {s}
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {chips.map((c) => (
+                <button key={c.label} onClick={() => send(c.text)} className="rounded-full border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:bg-orange-50">
+                  {c.label}
                 </button>
               ))}
             </div>
@@ -121,30 +157,40 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
 
         {messages.map((m) => (
           <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div className={m.role === "user" ? "max-w-[85%]" : "w-full max-w-[92%]"}>
+            <div className={m.role === "user" ? "max-w-[85%]" : "w-full max-w-[94%]"}>
               {m.parts.map((p, i) => {
                 if (p.type === "text") {
                   if (!p.text.trim()) return null;
-                  return (
-                    <div
-                      key={i}
-                      className={`my-1 whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
-                        m.role === "user" ? "bg-orange-500 text-white" : "border border-stone-200 bg-white text-stone-800"
-                      }`}
-                    >
+                  return m.role === "user" ? (
+                    <div key={i} className="my-1 ml-auto w-fit whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-br from-orange-500 to-orange-600 px-4 py-2.5 text-sm leading-relaxed text-white shadow-md shadow-orange-500/20">
                       <Rich text={p.text} />
+                    </div>
+                  ) : (
+                    <div key={i} className="my-1 flex items-end gap-2">
+                      <span className="mb-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-orange-100 text-base">🧞</span>
+                      <div className="whitespace-pre-wrap rounded-2xl rounded-bl-md border border-stone-100 bg-white px-4 py-2.5 text-sm leading-relaxed text-stone-800 shadow-sm">
+                        <Rich text={p.text} />
+                      </div>
                     </div>
                   );
                 }
                 if (!isTool(p)) return null;
                 const name = nameOf(p);
+                const ok = p.output?.ok === true;
                 return (
                   <div key={i}>
+                    {/* Generative UI first; the raw tool trace stays tucked underneath for inspection. */}
+                    {name === "search_restaurants" && ok && <RestaurantCards data={p.output.data as SearchData} onAsk={send} />}
+                    {name === "get_menu" && ok && <DishCards data={p.output.data as MenuData} user={user} onAdded={() => onActivity()} />}
                     <ToolTrace name={name} state={p.state} input={p.input} output={p.output} errorText={p.errorText} />
-                    {name === "preview_order" && p.output?.ok && (
-                      <OrderPreviewCard preview={p.output.data as Preview} active={p.toolCallId === activePreviewId && !busy} onReply={send} />
+                    {name === "preview_order" && ok && (
+                      <OrderPreviewCard
+                        preview={p.output.data as Preview}
+                        active={p.toolCallId === activePreviewId && !busy && Date.parse((p.output.data as Preview).expires_at) > Date.now()}
+                        onReply={send}
+                      />
                     )}
-                    {name === "place_order" && p.output?.ok && (
+                    {name === "place_order" && ok && (
                       <OrderTracker orderId={p.output.data.order_id} token={token} onChange={onActivity} />
                     )}
                   </div>
@@ -157,7 +203,14 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
         {status === "submitted" && (
           <div className="flex items-center gap-2 text-sm text-stone-400"><Loader2 size={14} className="animate-spin" /> Genie is thinking...</div>
         )}
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error.message || "Something went wrong."}</p>}
+        {error && (
+          <div className="flex items-start gap-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+            <span className="flex-1">{error.message || "Something went wrong."}</span>
+            <button onClick={() => regenerate()} className="flex shrink-0 items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-700">
+              <RotateCcw size={12} /> Retry
+            </button>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 
@@ -166,13 +219,13 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={listening ? "Listening... speak now" : "Ask Genie for food, edit your cart, or say yes to confirm..."}
-          className="flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
+          className="min-w-0 flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
         />
         <VoiceControls onTranscript={onTranscript} speakOn={speakOn} onSpeakToggle={toggleSpeak} disabled={busy} onListeningChange={setListening} />
         {busy ? (
           <button type="button" onClick={() => stop()} className="rounded-full bg-stone-800 p-2.5 text-white" aria-label="Stop"><Square size={16} /></button>
         ) : (
-          <button disabled={!input.trim()} className="rounded-full bg-orange-500 p-2.5 text-white hover:bg-orange-600 disabled:opacity-40" aria-label="Send"><Send size={16} /></button>
+          <button disabled={!input.trim()} className="rounded-full bg-orange-500 p-2.5 text-white shadow-md shadow-orange-500/25 hover:bg-orange-600 disabled:opacity-40" aria-label="Send"><Send size={16} /></button>
         )}
       </form>
     </div>

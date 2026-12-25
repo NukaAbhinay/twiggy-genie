@@ -1,31 +1,12 @@
 "use client";
 
 import { Clock } from "lucide-react";
-import { useEffect, useState } from "react";
 import type { User } from "@/lib/api";
-import type { GenieContext } from "@/lib/context";
+import { useGenieContext } from "@/lib/useGenieContext";
 
-const REFRESH_MS = 10 * 60 * 1000;
-
-/** Weather + IST meal-slot strip with 3 contextual suggestion chips. Renders nothing if the API is down. */
+/** Compact weather + IST meal-slot strip with 3 contextual suggestion chips. Renders nothing if the API is down. */
 export function ContextBanner({ user, onPick, disabled }: { user: User; onPick: (prompt: string) => void; disabled?: boolean }) {
-  const [ctx, setCtx] = useState<GenieContext | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      const q = new URLSearchParams({ city: user.city ?? "" });
-      if (user.lat != null && user.lng != null) q.set("latlng", `${user.lat},${user.lng}`);
-      try {
-        const res = await fetch(`/api/context?${q}`);
-        if (res.ok && alive) setCtx(await res.json());
-      } catch { /* keep the previous banner */ }
-    };
-    void load();
-    const t = setInterval(load, REFRESH_MS);
-    return () => { alive = false; clearInterval(t); };
-  }, [user.city, user.lat, user.lng]);
-
+  const ctx = useGenieContext(user);
   if (!ctx) return null;
   const w = ctx.weather;
   return (
