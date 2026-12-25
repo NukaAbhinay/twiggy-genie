@@ -1,7 +1,7 @@
 "use client";
 
 import { Bike, ChefHat, ChevronUp, PackageCheck, Receipt, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, API_URL, type OrderView } from "@/lib/api";
 import { OrderTracker } from "./OrderTracker";
 
@@ -29,19 +29,15 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
   const [, setTick] = useState(0);
   const base = useRef<{ elapsed: number; at: number }>({ elapsed: 0, at: performance.now() });
 
-  // Find the latest active order (or a recently delivered order < 3 mins old)
-  useEffect(() => {
-    let alive = true;
+  const fetchActive = useCallback(() => {
     api<OrderView[]>("/api/orders", { token })
       .then((orders) => {
-        if (!alive) return;
         const liveOrder = orders.find((o) => !o.is_final && o.status !== "CANCELLED");
         if (liveOrder) {
           base.current = { elapsed: liveOrder.elapsed_seconds ?? 0, at: performance.now() };
           setActive(liveOrder);
           return;
         }
-        // Keep a newly delivered order visible briefly so the user sees the arrival pill
         setActive((prev) => {
           if (!prev) return null;
           const updated = orders.find((o) => o.order_id === prev.order_id);
@@ -49,8 +45,19 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
         });
       })
       .catch(() => { });
-    return () => { alive = false; };
-  }, [token, refreshKey]);
+  }, [token]);
+
+  // Fetch on mount, on refreshKey change, and immediately on manual/Genie order placement
+  useEffect(() => { fetchActive(); }, [fetchActive, refreshKey]);
+  useEffect(() => {
+    const onPlaced = () => fetchActive();
+    window.addEventListener("twiggy:order-placed", onPlaced);
+    const poll = setInterval(fetchActive, 5000);
+    return () => {
+      window.removeEventListener("twiggy:order-placed", onPlaced);
+      clearInterval(poll);
+    };
+  }, [fetchActive]);
 
   const orderId = active?.order_id ?? null;
   const isFinal = active?.is_final ?? true;
@@ -70,7 +77,6 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, isFinal, token]);
 
-  // Smooth 1-second local countdown tick
   useEffect(() => {
     if (!active || active.is_final) return;
     const t = setInterval(() => setTick((n) => n + 1), 1000);
@@ -94,22 +100,16 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
 
   return (
     <>
-      <div
-        className={`fixed left-3 right-3 z-30 md:left-4 md:right-auto md:w-[340px] ${hasCartBar ? "bottom-20" : "bottom-4"}`}
-      >
-        <div className="overflow-hidden rounded-2xl bg-[#18181b] text-white shadow-2xl ring-1 ring-white/15">
+      <div className={`tw-slide-up fixed left-3 right-3 z-30 md:left-5 md:right-auto md:w-[350px] ${hasCartBar ? "bottom-28 md:bottom-4" : "bottom-4"}`}>
+        <div className="overflow-hidden rounded-2xl bg-[#18181b] text-white shadow-[0_14px_38px_rgba(0,0,0,0.28)] ring-1 ring-white/15">
           <div className="flex items-center gap-3 px-3.5 py-2.5">
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-            >
-              <span className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-xl ${delivered ? "bg-green-500" : "bg-[#FC8019]"}`}>
+            <button type="button" onClick={() => setModalOpen(true)} className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.99]">
+              <span className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-xl ${delivered ? "bg-[#1BA672]" : "bg-[#FC8019]"}`}>
                 <StatusIcon size={18} className="text-white" />
-                {!delivered && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-green-400" />}
+                {!delivered && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-ping rounded-full bg-emerald-400" />}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-extrabold leading-tight text-white">
+                <p className="truncate text-[13px] font-extrabold leading-tight text-white">
                   {LABEL[active.status] ?? active.status}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-stone-300">
@@ -132,17 +132,14 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
             )}
           </div>
           <div className="h-1 w-full bg-white/10">
-            <div
-              className={`h-full transition-[width] duration-500 ${delivered ? "bg-green-500" : "bg-[#FC8019]"}`}
-              style={{ width: `${pct}%` }}
-            />
+            <div className={`h-full transition-[width] duration-500 ${delivered ? "bg-[#1BA672]" : "bg-[#FC8019]"}`} style={{ width: `${pct}%` }} />
           </div>
         </div>
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs" onClick={() => setModalOpen(false)}>
-          <div className="relative max-h-[90dvh] w-full max-w-xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="tw-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs" onClick={() => setModalOpen(false)}>
+          <div className="tw-slide-up relative max-h-[90dvh] w-full max-w-xl overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setModalOpen(false)}

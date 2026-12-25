@@ -78,7 +78,7 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
       });
       setPreview(null);
       setHighValChecked(false);
-      setPlacedOrderId(placed.order_id);
+      setPlacedOrderId(placed.order_id); window.dispatchEvent(new Event("twiggy:order-placed"));
       const updated = await api<Cart>("/api/cart", { token });
       onCart(updated);
       onOrderPlaced?.();
