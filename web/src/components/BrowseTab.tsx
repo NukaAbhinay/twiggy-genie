@@ -94,8 +94,8 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk }: {
   );
 }
 
-export function BrowseTab({ token, user, onCart, onAskGenie }: {
-  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void;
+export function BrowseTab({ token, user, onCart, onAskGenie, onCombo }: {
+  token: string; user: User; onCart: () => void; onAskGenie: (text: string) => void; onCombo?: () => void;
 }) {
   const ctx = useGenieContext(user);
   const [city, setCity] = useState<string>(user.city ?? CITIES[0]);
@@ -133,7 +133,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie }: {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-        <HeroBanner user={user} ctx={ctx} onAsk={onAskGenie} />
+        <HeroBanner user={user} ctx={ctx} onAsk={onAskGenie} onCombo={onCombo} />
 
         <section>
           <h2 className="mb-3 text-lg font-extrabold text-stone-900">What’s on your mind?</h2>

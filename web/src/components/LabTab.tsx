@@ -4,6 +4,7 @@ import { Check, Copy, Eye, EyeOff, FlaskConical, ShieldCheck, Swords, Wrench } f
 import { useEffect, useState } from "react";
 import { allergenLabel, API_URL, type User } from "@/lib/api";
 import type { EvalReport } from "@/lib/evalReport";
+import { McpAudit } from "./McpAudit";
 
 const MCP_URL = `${API_URL}/mcp`;
 const TOOLS = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"];
@@ -116,6 +117,12 @@ function Scorecard() {
           <p className="mb-2 text-xs text-stone-500">
             Multi-turn scenarios ({m.scenarios}) · {m.source === "live" ? "live from evals/multiturn_results.json" : "snapshot"}
           </p>
+          <div className="mb-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat label="Scenarios passed" value={`${m.passed}/${m.scenarios} (${pct(m.success_rate)})`} tone={m.success_rate === 1 ? "good" : "default"} />
+            <Stat label="Avg tool calls" value={m.avg_tool_calls.toFixed(2)} />
+            <Stat label="Avg latency" value={secs(m.avg_latency_ms)} />
+            <Stat label="Est. cost" value={`$${m.estimated_cost_usd.toFixed(4)}`} />
+          </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {m.items.map((it) => (
               <div key={it.name} className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-sm ${it.passed ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"}`}>
@@ -169,6 +176,8 @@ export function LabTab({ token, user, onAttack }: { token: string; user: User; o
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-4xl space-y-4 p-4">
+        <McpAudit />
+
         <Section icon={<Wrench size={18} />} title="Connect any MCP client" sub="Genie uses this same endpoint. Streamable HTTP, authenticated per user with your Bearer token.">
           <div className="flex flex-wrap items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-lg bg-stone-100 px-3 py-2 text-sm text-stone-800">{MCP_URL}</code>

@@ -12,5 +12,20 @@
     "estimated_cost_usd": 0.21,
     "model": "gemini-2.5-flash"
   },
-  "multiturn": null
+  "multiturn": {
+    "source": "static",
+    "scenarios": 4,
+    "passed": 4,
+    "success_rate": 1,
+    "avg_tool_calls": 4.5,
+    "avg_latency_ms": 26109,
+    "estimated_cost_usd": 0.0327,
+    "model": "gemini-2.5-flash",
+    "items": [
+      { "name": "Request + preview, then \u201cyes\u201d places the order", "passed": true, "checks_passed": 7, "checks_total": 7 },
+      { "name": "Above \u20b92,000: confirm, Genie re-confirms, confirm again", "passed": true, "checks_passed": 6, "checks_total": 6 },
+      { "name": "Add 1, then \u201cmake it two\u201d gives quantity 2", "passed": true, "checks_passed": 5, "checks_total": 5 },
+      { "name": "Spicy dish, then \u201cswap it for something less spicy\u201d", "passed": true, "checks_passed": 4, "checks_total": 4 }
+    ]
+  }
 }

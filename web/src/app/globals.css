@@ -109,3 +109,8 @@ body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; 
 @media (prefers-reduced-motion: reduce) {
   .orb-blob, .orb-orbit, .agent-btn::before, .agent-btn::after, .orb-core, .orb-glow { animation: none !important; }
 }
+
+/* ---------- Live Delivery Radar rider ---------- */
+.rider-bob { transform: translate(-50%, 0); animation: rider-bob 0.9s ease-in-out infinite; }
+@keyframes rider-bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+@media (prefers-reduced-motion: reduce) { .rider-bob { animation: none; } }

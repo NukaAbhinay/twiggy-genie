@@ -42,6 +42,8 @@ export interface OrderView {
   eta_minutes: number;
   delivery_address: string;
   created_at: string;
+  /** Seconds since the order was placed, as of the server's last push (drives the delivery radar). */
+  elapsed_seconds?: number;
 }
 
 const KEY = "twiggy_token";

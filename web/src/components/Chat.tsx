@@ -24,8 +24,8 @@ function Rich({ text }: { text: string }) {
   );
 }
 
-export function Chat({ token, user, onActivity, incoming }: {
-  token: string; user: User; onActivity: () => void; incoming?: { id: number; text: string } | null;
+export function Chat({ token, user, onActivity, incoming, onCombo }: {
+  token: string; user: User; onActivity: () => void; incoming?: { id: number; text: string } | null; onCombo?: () => void;
 }) {
   const { messages, sendMessage, status, error, stop, regenerate, newChat } = useGenieChat();
   const [input, setInput] = useState("");
@@ -124,6 +124,11 @@ export function Chat({ token, user, onActivity, incoming }: {
       <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 py-2 text-xs text-stone-500">
         <span className="flex items-center gap-2 font-semibold text-stone-700">
           Genie chat
+          {onCombo && (
+            <button onClick={onCombo} className="flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 font-bold text-white shadow-sm hover:bg-orange-600">
+              ✨ Build a Meal Combo
+            </button>
+          )}
           {!empty && (
             <button onClick={reset} className="flex items-center gap-1 rounded-full border border-stone-200 px-2 py-0.5 font-medium text-stone-600 hover:border-orange-300 hover:text-orange-600">
               <Plus size={12} /> New chat

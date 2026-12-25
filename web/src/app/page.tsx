@@ -7,10 +7,12 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { BrowseTab } from "@/components/BrowseTab";
 import { CartBar, CartSheet } from "@/components/CartDrawer";
 import { CartPanel } from "@/components/CartPanel";
+import { ComboBuilderModal } from "@/components/ComboBuilderModal";
 import { Chat } from "@/components/Chat";
 import { LabTab } from "@/components/LabTab";
 import { ProfileDrawer } from "@/components/ProfileDrawer";
 import { RecentOrders } from "@/components/RecentOrders";
+import { TasteDnaCard } from "@/components/TasteDnaCard";
 import { api, tokenStore, type Cart, type User } from "@/lib/api";
 import { CartProvider } from "@/lib/cartContext";
 import { GenieChatProvider } from "@/lib/genieChat";
@@ -32,6 +34,7 @@ export default function Home() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
+  const [comboOpen, setComboOpen] = useState(false);
   const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   // Restore a saved session; drop it if the token is no longer valid.
@@ -66,6 +69,7 @@ export default function Home() {
   const sidebar = (
     <>
       <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} />
+      <TasteDnaCard token={session.token} refreshKey={refreshKey} onReorder={() => askGenie("Order my usual")} />
       <RecentOrders token={session.token} refreshKey={refreshKey} />
     </>
   );
@@ -121,9 +125,9 @@ export default function Home() {
             <div className={`h-full min-h-0 ${tab !== "lab" ? "lg:border-r lg:border-stone-200" : ""}`}>
               {/* Chat stays mounted across tab switches so a streaming reply and the conversation are never lost. */}
               <div className={tab === "chat" ? "h-full" : "hidden"}>
-                <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} />
+                <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
               </div>
-              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} />}
+              {tab === "browse" && <BrowseTab token={session.token} user={user} onCart={refresh} onAskGenie={askGenie} onCombo={() => setComboOpen(true)} />}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
             {tab !== "lab" && <aside className="hidden min-h-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">{sidebar}</aside>}
@@ -147,6 +151,8 @@ export default function Home() {
             open={profileOpen} user={user} token={session.token}
             onClose={() => setProfileOpen(false)} onSaved={(u) => setSession({ token: session.token, user: u })} onLogout={logout}
           />
+
+          <ComboBuilderModal open={comboOpen} onClose={() => setComboOpen(false)} onBuild={(text) => { setComboOpen(false); askGenie(text); }} />
 
           {agentOpen && (
             <AgentModeOverlay

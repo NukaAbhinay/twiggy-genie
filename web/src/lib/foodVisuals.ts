@@ -72,10 +72,15 @@ const DISH_RULES: [RegExp, CuisineName][] = [
   [/paneer|dal|naan|roti|paratha|curry|masala|tikka|korma|butter|kadai|thali|chole|rajma/i, "North Indian"],
 ];
 
+/** Cuisine implied by keywords in a dish name, or null when nothing matches. */
+export function matchCuisine(name: string): CuisineName | null {
+  for (const [re, c] of DISH_RULES) if (re.test(name)) return c;
+  return null;
+}
+
 /** Best-guess cuisine for a dish: keywords in its name first, then the restaurant's cuisine. */
 export function dishCuisine(name: string, restaurantCuisine?: string | null): CuisineName {
-  for (const [re, c] of DISH_RULES) if (re.test(name)) return c;
-  return asCuisine(restaurantCuisine);
+  return matchCuisine(name) ?? asCuisine(restaurantCuisine);
 }
 
 export function dishPhoto(name: string, id: string, restaurantCuisine?: string | null, width = 320): string {

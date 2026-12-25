@@ -10,7 +10,7 @@ const greeting = (slot?: string) =>
   slot === "Breakfast" ? "Good morning" : slot === "Lunch" ? "Good afternoon" : slot === "Evening Chai & Snacks" ? "Good evening" : slot === "Dinner" ? "Good evening" : slot === "Late Night" ? "Late-night cravings" : "Hello";
 
 /** Swiggy-style hero: live IST time + weather over a dark-orange culinary gradient, with 3 instant craving pills. */
-export function HeroBanner({ user, ctx, onAsk }: { user: User; ctx: GenieContext | null; onAsk: (prompt: string) => void }) {
+export function HeroBanner({ user, ctx, onAsk, onCombo }: { user: User; ctx: GenieContext | null; onAsk: (prompt: string) => void; onCombo?: () => void }) {
   const first = user.name?.split(" ")[0];
   const w = ctx?.weather;
   return (
@@ -42,8 +42,14 @@ export function HeroBanner({ user, ctx, onAsk }: { user: User; ctx: GenieContext
           Everything here is safe for a {user.diet} diet{user.allergens.length ? ` with no ${user.allergens.map(allergenLabel).join(", ")}` : ""}. Genie checks it in code, not just in a prompt.
         </p>
 
+        {onCombo && (
+          <button onClick={onCombo} className="mt-5 flex items-center gap-2 rounded-full border border-white/40 bg-black/30 px-4 py-2 text-sm font-extrabold text-white shadow-lg backdrop-blur transition hover:-translate-y-0.5 hover:bg-black/45">
+            <Sparkles size={15} className="text-amber-300" /> ✨ Build a Meal Combo
+          </button>
+        )}
+
         {ctx && (
-          <div className="mt-5 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             {ctx.suggestions.map((s) => (
               <button
                 key={s.label} onClick={() => onAsk(s.prompt)}
