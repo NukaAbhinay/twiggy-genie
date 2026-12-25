@@ -22,8 +22,9 @@ interface PlacedOrder {
 }
 
 /** Live cart with direct manual checkout (same backend confirmation_id guardrails) + Genie checkout + Group Order. */
-export function CartPanel({ token, cart, onCart, onCheckout, onGroup }: {
+export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPlaced }: {
   onGroup?: () => void;
+  onOrderPlaced?: () => void;
   token: string; cart: Cart | null; onCart: (c: Cart) => void; onCheckout: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +81,7 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup }: {
       setPlacedOrderId(placed.order_id);
       const updated = await api<Cart>("/api/cart", { token });
       onCart(updated);
+      onOrderPlaced?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {

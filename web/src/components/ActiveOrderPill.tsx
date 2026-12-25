@@ -95,7 +95,7 @@ export function ActiveOrderPill({ token, refreshKey, onOrderChange, hasCartBar }
   return (
     <>
       <div
-        className={`fixed left-3 right-3 z-30 md:left-4 md:right-auto md:w-[340px] ${hasCartBar ? "bottom-20 lg:bottom-4" : "bottom-4"}`}
+        className={`fixed left-3 right-3 z-30 md:left-4 md:right-auto md:w-[340px] ${hasCartBar ? "bottom-20" : "bottom-4"}`}
       >
         <div className="overflow-hidden rounded-2xl bg-[#18181b] text-white shadow-2xl ring-1 ring-white/15">
           <div className="flex items-center gap-3 px-3.5 py-2.5">

@@ -7,7 +7,7 @@ import type { Cart } from "@/lib/api";
 export function CartBar({ cart, onOpen }: { cart: Cart | null; onOpen: () => void }) {
   if (!cart || cart.item_count === 0) return null;
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <button
         onClick={onOpen}
         className="flex w-full items-center justify-between rounded-xl bg-orange-500 px-4 py-3 text-white shadow-lg shadow-orange-500/30 transition active:scale-[0.99]"
@@ -25,7 +25,7 @@ export function CartBar({ cart, onOpen }: { cart: Cart | null; onOpen: () => voi
 export function CartSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Your cart">
+    <div className="fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Your cart">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="sheet-up absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-stone-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300" />

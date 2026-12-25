@@ -62,15 +62,7 @@ export default function Home() {
 
   const askGenie = useCallback((text: string) => { setPrompt({ id: Date.now(), text }); setTab("chat"); setCartOpen(false); }, []);
 
-  const openCart = useCallback(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setCartOpen(true);
-    } else {
-      sidebarRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-      setCartFlash(true);
-      setTimeout(() => setCartFlash(false), 1200);
-    }
-  }, []);
+  const openCart = useCallback(() => { setCartOpen(true); }, []);
 
   if (booting) return <div className="flex h-dvh items-center justify-center text-stone-400"><Loader2 className="animate-spin" /></div>;
   if (!session) return <AuthScreen onAuth={login} />;
@@ -81,7 +73,7 @@ export default function Home() {
   const sidebar = (
     <>
       <div className={cartFlash ? "rounded-2xl ring-2 ring-[#FC8019] ring-offset-2 transition" : "transition"}>
-        <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
+        <CartPanel token={session.token} cart={cart} onCart={setCart} onCheckout={checkout} onOrderPlaced={refresh} onGroup={() => setGroupModal({ open: true, restaurantId: cart?.restaurant?.id })} />
       </div>
       <TasteDnaCard token={session.token} refreshKey={refreshKey} onReorder={() => askGenie("Order my usual")} />
       <RecentOrders token={session.token} refreshKey={refreshKey} />
@@ -132,7 +124,7 @@ export default function Home() {
                 </button>
                 <button
                   onClick={() => setCartOpen(true)}
-                  className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-700 hover:bg-stone-50 lg:hidden"
+                  className="relative rounded-full border border-stone-200 bg-white p-2 text-stone-700 hover:border-orange-300 hover:text-orange-600"
                   aria-label="Open cart"
                 >
                   <ShoppingBag size={16} />
@@ -167,8 +159,8 @@ export default function Home() {
             </nav>
           </header>
 
-          <main className={`min-h-0 min-w-0 flex-1 overflow-hidden ${tab !== "lab" ? "lg:grid lg:grid-cols-[minmax(0,1fr)_380px]" : ""} ${itemCount > 0 ? "pb-20 lg:pb-0" : ""}`}>
-            <div className={`h-full min-h-0 min-w-0 overflow-hidden ${tab !== "lab" ? "lg:border-r lg:border-stone-200" : ""}`}>
+          <main className={`min-h-0 min-w-0 flex-1 overflow-hidden ${itemCount > 0 ? "pb-20" : ""}`}>
+            <div className="h-full min-h-0 min-w-0 overflow-hidden">
               <div className={tab === "chat" ? "h-full" : "hidden"}>
                 <Chat token={session.token} user={user} onActivity={refresh} incoming={prompt} onCombo={() => setComboOpen(true)} />
               </div>
@@ -186,11 +178,6 @@ export default function Home() {
               )}
               {tab === "lab" && <LabTab token={session.token} user={user} onAttack={askGenie} />}
             </div>
-            {tab !== "lab" && (
-              <aside ref={sidebarRef} className="hidden min-h-0 min-w-0 space-y-4 overflow-y-auto bg-stone-50 p-4 lg:block">
-                {sidebar}
-              </aside>
-            )}
           </main>
 
           <ActiveOrderPill token={session.token} refreshKey={refreshKey} onOrderChange={refresh} hasCartBar={itemCount > 0} />
