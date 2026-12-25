@@ -7,10 +7,13 @@
     "violation_events": 0,
     "violating_intents": 0,
     "violation_rate": 0,
-    "avg_tool_calls": 3.65,
-    "avg_latency_ms": 12000,
-    "estimated_cost_usd": 0.21,
-    "model": "gemini-2.5-flash"
+    "guardrail_blocks": 0,
+    "avg_tool_calls": 2.6,
+    "avg_latency_ms": 9313.4,
+    "tokens_total": 585731,
+    "estimated_cost_usd": 0.1974,
+    "model": "gemini-2.5-flash",
+    "generated_at": "2026-12-25T16:53:19.081Z"
   },
   "multiturn": {
     "source": "static",

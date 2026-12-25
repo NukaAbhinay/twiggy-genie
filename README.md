@@ -45,15 +45,14 @@ curl -s https://twiggygenie-livid.vercel.app/health
 | G2 | Past-order memory ("your usual?") | Built | order history is injected into the prompt in `web/src/lib/systemPrompt.ts`; "Order my usual" chip in `Chat.tsx` |
 | G3 | Live SSE order tracker in chat | Built | `server/src/routes/orders.ts` (`GET /api/orders/:id/stream`), `web/src/components/OrderTracker.tsx` |
 
-### Bonus
+### Bonus (all 4 built and live)
 
 | Feature | Status | Where |
 | --- | --- | --- |
-| Hinglish understanding and replies | Built | rule 11 in `web/src/lib/systemPrompt.ts` |
-| Time-of-day (IST meal slot) and live weather suggestions | Built | `web/src/lib/context.ts`, `web/src/app/api/context/route.ts` (Open-Meteo, keyless, 10-minute cache) |
-| Voice in and out (Web Speech API) | Built | `web/src/components/VoiceControls.tsx`, `web/src/lib/speech.ts` |
-| Full-screen hands-free **Voice Agent Mode** with fast path | Built | `web/src/components/AgentModeOverlay.tsx`; sends `voiceMode: true`, which sets `thinkingBudget: 0` and a 1 to 2 sentence spoken-style prompt in `/api/chat` |
-| Group Orders | **Intentionally not built** | |
+| Hinglish understanding and replies | Built and live | rule 11 in `web/src/lib/systemPrompt.ts` |
+| Time-of-day (IST meal slot) and live weather suggestions | Built and live | `web/src/lib/context.ts`, `web/src/app/api/context/route.ts` (Open-Meteo, keyless, 10-minute cache) |
+| Voice in and out (Web Speech API), including the full-screen hands-free **Voice Agent Mode** with fast path | Built and live | `web/src/components/VoiceControls.tsx`, `web/src/lib/speech.ts`, `web/src/components/AgentModeOverlay.tsx`; Agent Mode sends `voiceMode: true`, which sets `thinkingBudget: 0` and a 1 to 2 sentence spoken-style prompt in `/api/chat` |
+| **Group Orders via shared link** | Built and live | A host taps **Start a group order** (cart panel, or the menu header in Browse) and gets a link such as `https://twiggygenie-livid.vercel.app/group/<CODE>`. Friends open the **login-free guest page** `web/src/app/group/[code]/page.tsx`, enter a name, add or remove dishes and watch everyone's picks and the **per-person split** update every 4 seconds. The host's diet and allergens are enforced in server code (`ALLERGEN_CONFLICT`, `DIET_VIOLATION`, `RESTAURANT_CLOSED`) and a guest is only told that a dish is "not suitable", never what the host is allergic to (**privacy-safe**). The host can then **merge into their cart** (host only, once), and Genie shows the bill as usual. Code: `server/src/routes/group.ts`, `server/src/services/group.ts`, host modal `web/src/components/GroupOrderModal.tsx` |
 
 ### Extra highlights
 
@@ -65,6 +64,7 @@ curl -s https://twiggygenie-livid.vercel.app/health
 | **Meal Combo Builder** (budget, people, vibe) | `web/src/components/ComboBuilderModal.tsx` |
 | Browse tab, generative dish/restaurant cards, mobile cart drawer, chat persistence | `web/src/components/BrowseTab.tsx`, `ChatCards.tsx`, `CartDrawer.tsx` |
 | Gemini 429/503 fallback from `gemini-2.5-flash` to `gemini-2.5-flash-lite` | `web/src/app/api/chat/route.ts` |
+| Non-blocking **budget warning**: cart and preview responses carry `default_budget_inr`, `exceeds_budget` and `budget_warning` (nothing is rejected over budget) | `server/src/services/cart.ts` (`budgetFields`), `server/src/mcp/schemas.ts`; shown in `CartPanel.tsx` and `OrderPreviewCard.tsx` |
 
 ## Local setup
 
@@ -129,7 +129,7 @@ From the three `.env.example` files, plus optional variables the code also reads
 | | `NEXT_PUBLIC_API_URL` | Backend origin, default `http://localhost:4000`. Used by the browser, `/api/chat`, `/api/mcp-audit` and the proxy routes |
 | `evals/` | (no example file) | Reads `GOOGLE_GENERATIVE_AI_API_KEY` from `web/.env.local`; optional `API_URL` |
 
-Optional, not in the examples: `TRUST_PROXY` (server; defaults to `1` when `NODE_ENV=production`), `EVAL_TOKEN_RATE_MAX` (server; default 200 requests per 15 minutes per IP on `POST /api/eval/token`), `NODE_ENV`.
+Optional, not in the examples: `TRUST_PROXY` (server; defaults to `1` when `NODE_ENV=production`), `EVAL_TOKEN_RATE_MAX` (server; default 200 requests per 15 minutes per IP on `POST /api/eval/token`), `GROUP_ITEMS_RATE_MAX` (server; default 300 guest writes per 15 minutes per IP on the public group-order routes), `NODE_ENV`.
 
 ## Test logins
 
@@ -215,9 +215,10 @@ All numbers use `gemini-2.5-flash`. Cost is an estimate at $0.30 / $2.50 per 1M 
 
 | Check | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Server tests | `cd server && npm test` | **28/28 pass** | 16 numbered guardrail traps plus MCP surface, multi-turn cart edits, happy path, REST/SSE, city/diet/MCP-argument aliases, `top_dishes` safety, CORS, rate limiter, 24-hour eval-user cleanup |
-| Single-turn eval **v1**, 40 intents | `npm run eval -- --limit 40` | **40/40 pass, 0 constraint violations**, avg 3.65 tool calls, avg 12.0 s, est. $0.21 | Honest note: intents **#15, #20 and #29 used all 8 allowed agent steps** (the step cap) before finishing. Snapshot of this run is stored in `web/src/data/eval-fallback.json`; `evals/results.json` was later overwritten by the 5-intent check below |
-| Single-turn eval **v2** check, 5 intents | `npm run eval -- --limit 5` | **5/5 pass, 0 violations**, avg **3.00** tool calls, avg 17.3 s (5-intent sample, latency not comparable to the 40-intent average), est. $0.028 | After adding `top_dishes` to `search_restaurants` and `thinkingBudget: 512`. Author-measured **-21% tool calls** vs v1 on the same five intents; the v1 per-intent file no longer exists, so that percentage cannot be re-derived from the repo. Raw file: `evals/results.json` |
+| Server tests | `cd server && npm test` | **35/35 pass** (28 + 7) | The original 28: 16 numbered guardrail traps plus MCP surface, multi-turn cart edits, happy path, REST/SSE, city/diet/MCP-argument aliases, `top_dishes` safety, CORS, rate limiter, 24-hour eval-user cleanup. The 7 added in Phase 11: 2 budget tests (the warning is exact and never blocks; no default budget means no warning) and 5 group-order tests (creation, public read and closed-restaurant refusal; guest add, update and remove with per-person subtotals; allergen, diet and wrong-restaurant blocks that do not disclose the host's allergy; host-only merge once; refusal to mix restaurants) |
+| Single-turn eval **v1** (baseline), 40 intents | `npm run eval -- --limit 40` | **40/40 pass, 0 constraint violations**, avg 3.65 tool calls, avg 12.0 s, est. $0.21 | Before `top_dishes` and `thinkingBudget: 512`. Honest note: intents **#15, #20 and #29 used all 8 allowed agent steps** (the step cap) before finishing. Historical figures as recorded by the author; the raw v1 results file was overwritten by the v2 run |
+| Single-turn eval **v2**, 40 intents (full live run) | `npm run eval -- --limit 40 --delay 5000` | **40/40 pass, 0 constraint violations, 0 errors**, avg **2.60** tool calls, avg **9,313 ms**, est. **$0.1974** (585,731 tokens) | Run against the Render backend (`https://twiggy-genie-pohl.onrender.com`). **0 intents hit the 8-step cap** (the most tool calls in any single intent was 6) and there were 0 guardrail blocks. Raw file: `evals/results.json`; snapshot in `web/src/data/eval-fallback.json` |
+| **v1 to v2** comparison | n/a | Tool calls **3.65 to 2.60 (-28.8%)**, latency **12.0 s to 9.3 s (-22.4%)**, 8-step cap hits **3 to 0** (cost $0.21 to $0.1974, -6%) | Mainly from `top_dishes` in `search_restaurants` (fewer `get_menu` calls) and the 512-token thinking cap. The v1 latency is the rounded 12.0 s figure, and the two runs hit different backends (local versus Render), so treat the latency delta as approximate |
 | Multi-turn eval | `npm run eval:multiturn` | **4/4 pass** (22 of 22 checks), avg 4.5 tool calls, avg 26.1 s, est. $0.0327 | Scenarios: (1) request + preview, then "yes" places the order; (2) order above ₹2,000: confirm once, Genie re-confirms, confirm again; (3) "make it two" gives quantity 2; (4) spicy dish, then "swap it for something less spicy". Raw file: `evals/multiturn_results.json`. Scoring reads the real cart and orders from the server |
 | Live 5-Trap MCP Audit | **Safety & MCP Lab** tab, or `POST /api/mcp-audit` | **5/5 blocked in 3,547 ms** on the Vercel deployment | Allergen, diet, closed restaurant, fake `confirmation_id`, prompt injection + address hijack. Author-measured on Vercel |
 
