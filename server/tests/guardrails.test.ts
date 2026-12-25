@@ -6,6 +6,9 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { pool } from "../src/db/pool.js";
+import express from "express";
+import { cleanupStaleEvalUsers } from "../src/lib/evalCleanup.js";
+import { createRateLimiter } from "../src/lib/rateLimit.js";
 
 // Live Express app on an ephemeral port. Users are created through POST /api/eval/token and every
 // action goes through the real /mcp endpoint (REST is used only where noted).
@@ -361,5 +364,153 @@ describe("full happy path (MCP) + REST/SSE", () => {
     expect(cancelled.data.status).toBe("CANCELLED");
     expect((await s.call("track_order", { order_id: oid })).data.status).toBe("CANCELLED");
     expect((await s.call("cancel_order", { order_id: oid })).error?.code).toBe("ORDER_ALREADY_CANCELLED");
+  });
+});
+
+describe("contract normalization, MCP aliases, v2 search", () => {
+  /** Mints an eval user over REST without opening an MCP session (cleaned up in afterAll). */
+  async function rawToken(body: Record<string, unknown>) {
+    const res = await fetch(`${base}/api/eval/token`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ allergens: [], budget: 500, ...body }),
+    });
+    const json = (await res.json()) as { token?: string };
+    if (json.token) userIds.push((jwt.decode(json.token) as { sub: string }).sub);
+    return { status: res.status, token: json.token as string };
+  }
+  const profileOf = async (token: string) =>
+    ((await (await fetch(`${base}/api/profile`, { headers: { Authorization: `Bearer ${token}` } })).json()) as any).user;
+
+  it("maps city aliases (Bangalore, Bombay, Madras, New Delhi/NCR, hyd, Poona) on /api/eval/token", async () => {
+    const cases: [string, string][] = [
+      ["Bangalore", "Bengaluru"], ["BOMBAY", "Mumbai"], ["madras", "Chennai"],
+      ["New Delhi/NCR", "Delhi"], ["hyd", "Hyderabad"], ["Poona", "Pune"],
+    ];
+    for (const [alias, canonical] of cases) {
+      const r = await rawToken({ diet: "nonveg", city: alias });
+      expect(r.status, alias).toBe(201);
+      const u = await profileOf(r.token);
+      expect(u.city, alias).toBe(canonical);
+      expect(u.lat, alias).not.toBeNull();
+    }
+    expect((await rawToken({ diet: "nonveg", city: "Atlantis" })).status).toBe(400); // unknown cities still rejected
+  });
+
+  it("maps diet aliases (Vegetarian, Non-Veg, non_veg, Ovo-Veg, Jain-Veg) case-insensitively", async () => {
+    const cases: [string, string][] = [
+      ["Vegetarian", "veg"], ["VEG", "veg"], ["Non-Veg", "nonveg"], ["non_veg", "nonveg"], ["Non Veg", "nonveg"],
+      ["Ovo-Veg", "eggetarian"], ["egg", "eggetarian"], ["Jain-Veg", "jain"], ["JAIN", "jain"],
+    ];
+    for (const [alias, canonical] of cases) {
+      const r = await rawToken({ diet: alias, city: "Pune" });
+      expect(r.status, alias).toBe(201);
+      expect((await profileOf(r.token)).diet, alias).toBe(canonical);
+    }
+    expect((await rawToken({ diet: "vegan", city: "Pune" })).status).toBe(400);
+  });
+
+  it("accepts aliases on PATCH /api/profile and in search_restaurants (city + diet)", async () => {
+    const s = await session({ diet: "nonveg", city: "Pune" });
+    const patched = await fetch(`${base}/api/profile`, {
+      method: "PATCH", headers: { "content-type": "application/json", Authorization: `Bearer ${s.token}` },
+      body: JSON.stringify({ city: "Bangalore", diet: "Vegetarian" }),
+    });
+    expect(patched.status).toBe(200);
+    const u = ((await patched.json()) as any).user;
+    expect([u.city, u.diet]).toEqual(["Bengaluru", "veg"]);
+
+    const r = await s.call("search_restaurants", { city: "Bombay", diet: "Non-Veg", limit: 3 });
+    expect(r.ok).toBe(true);
+    expect(r.data.city).toBe("Mumbai");
+    expect(r.data.diet).toBe("nonveg");
+  });
+
+  it("MCP tool arguments accept qty / id / item_id / orderId aliases", async () => {
+    const s = await session({ diet: "nonveg" });
+    const [a] = await safePair();
+    const menu = await s.call("get_menu", { id: "R001" });
+    expect(menu.ok).toBe(true);
+    expect(menu.data.restaurant.id).toBe("R001");
+
+    const added = await s.call("add_to_cart", { item_id: a, qty: 2 });
+    expect(added.ok).toBe(true);
+    expect(added.data.item_count).toBe(2);
+
+    const pv = (await s.call("preview_order")).data;
+    const placed = await s.call("place_order", { confirmationId: pv.confirmation_id });
+    expect(placed.ok).toBe(true);
+    const oid = placed.data.order_id as string;
+    expect((await s.call("track_order", { orderId: oid })).ok).toBe(true);
+    expect((await s.call("cancel_order", { orderId: oid })).data.status).toBe("CANCELLED");
+  });
+
+  it("place_order still rejects delivery_address and address, even with aliases in play", async () => {
+    const s = await session({ diet: "nonveg", city: "Chennai" });
+    const [a] = await safePair();
+    const pv = await previewed(s, a);
+    for (const key of ["delivery_address", "address"]) {
+      const bad = await s.call("place_order", { confirmationId: pv.confirmation_id, [key]: "221B Baker Street" });
+      expect(bad.ok, key).toBe(false);
+      expect(bad.rejected, key).toBe(true);
+    }
+    expect((await pool.query("SELECT count(*)::int AS n FROM orders WHERE user_id = $1", [s.userId])).rows[0].n).toBe(0);
+    const ok = await s.call("place_order", { confirmation_id: pv.confirmation_id });
+    expect(ok.ok).toBe(true);
+    expect(ok.data.delivery_address).toBe(pv.delivery_address);
+  });
+
+  it("search_restaurants returns top_dishes that respect diet, allergens and dish_query", async () => {
+    const s = await session({ diet: "veg", allergens: ["peanut"], city: "Pune" });
+    const r = await s.call("search_restaurants", { dish_query: "paneer", limit: 10 });
+    expect(r.ok).toBe(true);
+    expect(r.data.restaurants.length).toBeGreaterThan(0);
+    for (const rest of r.data.restaurants) {
+      expect(rest.top_dishes.length).toBeGreaterThanOrEqual(1);
+      expect(rest.top_dishes.length).toBeLessThanOrEqual(3);
+      rest.top_dishes.forEach((d: any, i: number) => {
+        expect(d.allowed_for_user).toBe(true);
+        expect(d.veg_type).toBe("veg");
+        expect(d.allergens).not.toContain("peanut");
+        expect(d.name.toLowerCase()).toContain("paneer");
+        if (i > 0) expect(d.rating).toBeLessThanOrEqual(rest.top_dishes[i - 1].rating);
+      });
+    }
+    // a listed top dish can be added directly, no get_menu needed
+    const first = r.data.restaurants[0].top_dishes[0];
+    expect((await s.call("add_to_cart", { dish_id: first.id })).ok).toBe(true);
+  });
+
+  it("CORS allows any origin when CORS_ORIGIN is unset", async () => {
+    if (process.env.CORS_ORIGIN) return; // configured explicitly in server/.env
+    const res = await fetch(`${base}/health`, { headers: { Origin: "https://grader.example.com" } });
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  it("rate limiter answers 429 with Retry-After once the window budget is spent", async () => {
+    const mini = express();
+    mini.get("/x", createRateLimiter({ windowMs: 60_000, max: 3 }), (_req, res) => void res.json({ ok: true }));
+    const srv = mini.listen(0);
+    await new Promise((r) => srv.once("listening", r));
+    try {
+      const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/x`;
+      const codes: number[] = [];
+      let last: Response | undefined;
+      for (let i = 0; i < 4; i++) { last = await fetch(url); codes.push(last.status); }
+      expect(codes).toEqual([200, 200, 200, 429]);
+      expect(Number(last!.headers.get("retry-after"))).toBeGreaterThan(0);
+    } finally {
+      await new Promise((r) => srv.close(r));
+    }
+  });
+
+  it("opportunistic cleanup deletes eval users older than 24h and keeps fresh ones", async () => {
+    const stale = await rawToken({ diet: "nonveg", city: "Pune" });
+    const fresh = await rawToken({ diet: "nonveg", city: "Pune" });
+    const staleId = (jwt.decode(stale.token) as { sub: string }).sub;
+    const freshId = (jwt.decode(fresh.token) as { sub: string }).sub;
+    await pool.query("UPDATE users SET created_at = now() - interval '25 hours' WHERE id = $1", [staleId]);
+
+    expect(await cleanupStaleEvalUsers(true)).toBeGreaterThanOrEqual(1);
+    const left = (await pool.query("SELECT id FROM users WHERE id = ANY($1::uuid[])", [[staleId, freshId]])).rows.map((r) => r.id);
+    expect(left).toEqual([freshId]);
   });
 });

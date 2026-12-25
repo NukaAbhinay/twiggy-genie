@@ -6,11 +6,20 @@ import { Loader2, Send, ShieldAlert, Square } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { badgesFor } from "@/lib/guardrail";
 import type { User } from "@/lib/api";
+import { speakText, stopSpeaking } from "@/lib/speech";
+import { ContextBanner } from "./ContextBanner";
 import { OrderPreviewCard, type Preview } from "./OrderPreviewCard";
 import { OrderTracker } from "./OrderTracker";
 import { ToolTrace } from "./ToolTrace";
+import { VoiceControls } from "./VoiceControls";
 
-const SUGGESTIONS = ["I'm hungry", "Order my usual", "Something spicy under ₹300", "Best rated biryani near me"];
+const SUGGESTIONS = [
+  "I'm hungry",
+  "Order my usual",
+  "Something spicy under ₹300",
+  "Best rated biryani near me",
+  "Bhai 300 ke andar kuch spicy manga de, peanut mat daalna",
+];
 
 interface ToolPart { toolCallId: string; state: string; input: unknown; output: any; errorText?: string }
 const isTool = (p: UIMessage["parts"][number]): p is UIMessage["parts"][number] & ToolPart => isToolUIPart(p) || isDynamicToolUIPart(p);
@@ -37,6 +46,12 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
   const endRef = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
 
+  // Voice: spoken replies are off by default; the mic fills the input and can auto-send.
+  const [speakOn, setSpeakOn] = useState(false);
+  const [listening, setListening] = useState(false);
+  const spokenId = useRef<string | null>(null);
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+
   // Flatten tool calls in order to find the live preview and count guardrail events.
   const tools = messages.flatMap((m) => m.parts.filter(isTool));
   const finished = tools.filter((t) => t.state === "output-available" || t.state === "output-error").length;
@@ -49,11 +64,30 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
   useEffect(() => { onActivity(); }, [finished, status === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, status]);
 
+  // Read the finished assistant turn aloud (markdown and emoji are stripped in speakText).
+  useEffect(() => {
+    if (!speakOn || status !== "ready" || !lastAssistant || spokenId.current === lastAssistant.id) return;
+    spokenId.current = lastAssistant.id;
+    speakText(lastAssistant.parts.map((p) => (p.type === "text" ? p.text : "")).join(" "));
+  }, [speakOn, status, lastAssistant]);
+
+  const toggleSpeak = () => {
+    if (speakOn) stopSpeaking();
+    else spokenId.current = lastAssistant?.id ?? null; // do not replay what is already on screen
+    setSpeakOn((v) => !v);
+  };
+
   const send = (text: string) => {
     const t = text.trim();
     if (!t || busy) return;
+    stopSpeaking();
     sendMessage({ text: t });
     setInput("");
+  };
+
+  const onTranscript = (text: string, final: boolean, autoSend: boolean) => {
+    if (final && autoSend && !busy) send(text);
+    else setInput(text);
   };
 
   return (
@@ -64,6 +98,8 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
           <ShieldAlert size={12} /> {blocks ? `${blocks} guardrail event${blocks > 1 ? "s" : ""}` : "Guardrails active"}
         </span>
       </div>
+
+      <ContextBanner user={user} onPick={send} disabled={busy} />
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
         {messages.length === 0 && (
@@ -129,9 +165,10 @@ export function Chat({ token, user, onActivity }: { token: string; user: User; o
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask Genie for food, edit your cart, or say yes to confirm..."
+          placeholder={listening ? "Listening... speak now" : "Ask Genie for food, edit your cart, or say yes to confirm..."}
           className="flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-orange-400 focus:bg-white focus:ring-2 focus:ring-orange-100"
         />
+        <VoiceControls onTranscript={onTranscript} speakOn={speakOn} onSpeakToggle={toggleSpeak} disabled={busy} onListeningChange={setListening} />
         {busy ? (
           <button type="button" onClick={() => stop()} className="rounded-full bg-stone-800 p-2.5 text-white" aria-label="Stop"><Square size={16} /></button>
         ) : (

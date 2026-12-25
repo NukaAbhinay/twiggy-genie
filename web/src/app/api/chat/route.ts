@@ -1,5 +1,6 @@
 import { google } from "@ai-sdk/google";
 import { convertToModelMessages, createUIMessageStreamResponse, isStepCount, streamText, toUIMessageStream, type UIMessage } from "ai";
+import { getGenieContext } from "@/lib/context";
 import { connectMcpTools } from "@/lib/mcpTools";
 import { buildSystemPrompt } from "@/lib/systemPrompt";
 
@@ -33,21 +34,28 @@ export async function POST(req: Request) {
   }
   if (profile.status === 401 || !profile.data) return Response.json({ error: "invalid_token" }, { status: 401 });
 
-  const { tools, close } = await connectMcpTools(API_URL, token);
+  // Bonus: IST meal slot + live weather for timely suggestions. Never throws; degrades to time-only.
+  const user = profile.data.user;
+  const [context, { tools, close }] = await Promise.all([
+    getGenieContext({ city: user.city, lat: user.lat, lng: user.lng }),
+    connectMcpTools(API_URL, token),
+  ]);
 
   const result = streamText({
     model: google("gemini-2.5-flash"),
-    instructions: buildSystemPrompt(profile.data.user, orders.data ?? []),
+    instructions: buildSystemPrompt(user, orders.data ?? [], context),
     messages: await convertToModelMessages(messages, { tools }),
     tools,
     stopWhen: isStepCount(8),
+    // A small thinking budget keeps tool-calling accurate while cutting latency and token cost.
+    providerOptions: { google: { thinkingConfig: { thinkingBudget: 512 } } },
   });
 
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({
       stream: result.stream,
       onError: (e) => (e instanceof Error ? e.message : "Something went wrong talking to the model."),
-      onFinish: () => void close().catch(() => {}),
+      onFinish: () => void close().catch(() => { }),
     }),
   });
 }

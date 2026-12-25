@@ -52,7 +52,7 @@ export const tokenStore = {
 };
 
 export class ApiError extends Error {
-  constructor(message: string, public status: number) { super(message); }
+  constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
 /** Fetch helper for the Twiggy server. Normalizes the server's several error shapes into one message. */
@@ -77,7 +77,7 @@ export async function api<T>(path: string, opts: { token?: string | null; method
       typeof e === "string"
         ? ((data as any).issues?.map((i: any) => `${i.path}: ${i.message}`).join("; ") || e.replace(/_/g, " "))
         : e?.message ?? `Request failed (${res.status})`;
-    throw new ApiError(msg, res.status);
+    throw new ApiError(msg, res.status, typeof e === "object" ? e?.code : undefined);
   }
   return data as T;
 }
@@ -93,3 +93,58 @@ export async function loginWithPersona(body: (typeof PERSONAS)[number]["body"]) 
   const { user } = await api<{ user: User }>("/api/profile", { token });
   return { token, user };
 }
+export const CUISINES = ["South Indian", "Chinese", "Biryani", "Street Food", "Healthy", "Desserts", "North Indian", "Seafood"] as const;
+
+export interface SecurityNotice { injection_detected: boolean; message: string }
+
+export interface RestaurantSummary {
+  id: string;
+  name: string; // wrapped in <catalog_data> by the server
+  city: string;
+  cuisine: string;
+  description: string; // wrapped in <catalog_data>
+  rating: number;
+  price_band: number;
+  is_open: boolean;
+  distance_km: number | null;
+  eta_minutes: number;
+  matching_dishes: number;
+  min_price: number;
+}
+
+export interface SearchData {
+  city: string;
+  diet: string;
+  total_matches: number;
+  restaurants: RestaurantSummary[];
+  security_notice: SecurityNotice;
+}
+
+export interface MenuDish {
+  id: string;
+  name: string;
+  veg_type: "veg" | "egg" | "nonveg";
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  eta_minutes: number;
+  rating: number;
+  allowed_for_user: boolean;
+  blocked_reasons: string[];
+}
+
+export interface MenuData {
+  restaurant: { id: string; name: string; city: string; cuisine: string; description: string; rating: number; is_open: boolean; open_hours: string; distance_km: number | null };
+  can_order: boolean;
+  dishes: MenuDish[];
+  security_notice: SecurityNotice;
+}
+
+/** Server wraps untrusted catalog text in <catalog_data> tags for the model; the UI shows it plain. */
+export const unwrapCatalog = (s: string) => s.replace(/<\/?catalog_data>/g, "").trim();
+
+/** Direct cart add through the same server guardrails the MCP tool uses. */
+export const addDishToCart = (token: string, dishId: string, quantity = 1) =>
+  api<Cart>("/api/cart/items", { token, method: "POST", body: { dish_id: dishId, quantity } });

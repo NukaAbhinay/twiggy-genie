@@ -2,6 +2,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../db/pool.js";
 import { signToken } from "../lib/auth.js";
+import { cleanupStaleEvalUsers } from "../lib/evalCleanup.js";
+import { createRateLimiter } from "../lib/rateLimit.js";
 import { allergenListSchema, cityCenter, dietSchema } from "../lib/profile.js";
 
 export const evalRouter = Router();
@@ -14,8 +16,12 @@ const bodySchema = z.object({
 });
 
 /** Creates a fresh, isolated user per call and returns a Bearer token usable on /mcp. */
-evalRouter.post("/token", async (req, res) => {
+// Generous on purpose: an automated grader may burst through 40+ tests from one IP.
+const tokenLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(process.env.EVAL_TOKEN_RATE_MAX ?? 200) });
+
+evalRouter.post("/token", tokenLimiter, async (req, res) => {
   const b = bodySchema.parse(req.body);
+  void cleanupStaleEvalUsers().catch(() => {});
   const c = await cityCenter(b.city);
   if (!c) return void res.status(400).json({ error: "unknown_city", city: b.city });
   const { rows } = await pool.query(

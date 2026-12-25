@@ -2,6 +2,7 @@ import { pool } from "../db/pool.js";
 import { etaMinutes, haversineKm } from "../lib/geo.js";
 import { sanitizeCatalogText, securityNotice, wrapCatalog, type SecurityNotice } from "../lib/sanitize.js";
 import { allergenConflicts, dietAllows, dietSql } from "./guardrails.js";
+import { normalizeCity, normalizeDiet } from "../lib/normalize.js";
 import { getUserProfile, type Diet } from "./db.js";
 import { fail, ok, type Result } from "./types.js";
 
@@ -15,7 +16,23 @@ export interface SearchFilters {
   open_only?: boolean;
   /** Free text matched against restaurant name, cuisine and dish name. */
   query?: string;
+  /** Only dishes whose name contains this text (for example "biryani"); also drives top_dishes. */
+  dish_query?: string;
   limit?: number;
+}
+
+/** A dish the user can actually order (diet and allergens already applied), so Genie can add it without get_menu. */
+export interface TopDish {
+  id: string;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number;
+  allowed_for_user: true;
 }
 
 export interface RestaurantSummary {
@@ -31,6 +48,8 @@ export interface RestaurantSummary {
   eta_minutes: number;
   matching_dishes: number;
   min_price: number;
+  /** Up to 3 safe matching dishes, best rated first (ties: cheaper first). */
+  top_dishes: TopDish[];
 }
 
 /**
@@ -41,9 +60,10 @@ export interface RestaurantSummary {
 export async function searchRestaurants(userId: string, f: SearchFilters = {}) {
   const user = await getUserProfile(pool, userId);
   if (!user) return fail("USER_NOT_FOUND", "User not found.");
-  const city = f.city?.trim() || user.city;
-  if (!city) return fail("INVALID_INPUT", "No city given and the user profile has no city.");
-  const diet = f.diet ?? user.diet;
+  const rawCity = f.city?.trim() || user.city;
+  if (!rawCity) return fail("INVALID_INPUT", "No city given and the user profile has no city.");
+  const city = normalizeCity(rawCity);
+  const diet = ((f.diet && normalizeDiet(f.diet)) as Diet | null) ?? user.diet;
 
   const params: unknown[] = [city, user.allergens];
   const where = [`lower(r.city) = lower($1)`, `NOT (d.allergens && $2::text[])`, dietSql(diet)];
@@ -52,6 +72,7 @@ export async function searchRestaurants(userId: string, f: SearchFilters = {}) {
   if (f.max_price !== undefined) add("d.price <= ?", f.max_price);
   if (f.min_rating !== undefined) add("r.rating >= ?", f.min_rating);
   if (f.open_only ?? true) where.push("r.is_open");
+  if (f.dish_query) add("position(lower(?) in lower(d.name)) > 0", f.dish_query);
   if (f.query) {
     params.push(f.query);
     const p = `$${params.length}`;
@@ -81,13 +102,43 @@ export async function searchRestaurants(userId: string, f: SearchFilters = {}) {
       id: r.id, name: wrapCatalog(name.text), city: r.city, cuisine: r.cuisine, description: wrapCatalog(desc.text),
       rating: r.rating, price_band: r.price_band, is_open: r.is_open,
       distance_km: km === null ? null : Math.round(km * 10) / 10,
-      eta_minutes: eta, matching_dishes: r.matching_dishes, min_price: r.min_price,
+      eta_minutes: eta, matching_dishes: r.matching_dishes, min_price: r.min_price, top_dishes: [],
     });
   }
   list.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);
   const limit = Math.min(Math.max(f.limit ?? 10, 1), 25);
+  const page = list.slice(0, limit);
+
+  // One extra query: the best 3 orderable dishes per returned restaurant (same diet, allergen, price and dish filters).
+  if (page.length) {
+    const dp: unknown[] = [page.map((r) => r.id), user.allergens];
+    const dw = ["d.restaurant_id = ANY($1::text[])", "NOT (d.allergens && $2::text[])", dietSql(diet)];
+    if (f.max_price !== undefined) { dp.push(f.max_price); dw.push(`d.price <= $${dp.length}`); }
+    if (f.dish_query) { dp.push(f.dish_query); dw.push(`position(lower($${dp.length}) in lower(d.name)) > 0`); }
+    let order = "d.rating DESC, d.price ASC, d.id";
+    if (f.query) { dp.push(f.query); order = `(position(lower($${dp.length}) in lower(d.name)) > 0) DESC, ${order}`; }
+    const top = await pool.query(
+      `SELECT * FROM (
+         SELECT d.id, d.restaurant_id, d.name, d.veg_type, d.jain_friendly, d.spice_level, d.allergens,
+                d.price, d.prep_minutes, d.rating::float8 AS rating,
+                row_number() OVER (PARTITION BY d.restaurant_id ORDER BY ${order}) AS rn
+           FROM dishes d WHERE ${dw.join(" AND ")}
+       ) x WHERE rn <= 3 ORDER BY restaurant_id, rn`,
+      dp,
+    );
+    const byRestaurant = new Map(page.map((r) => [r.id, r]));
+    for (const d of top.rows) {
+      const nm = sanitizeCatalogText(d.name, 100);
+      stripped += nm.stripped;
+      byRestaurant.get(d.restaurant_id)?.top_dishes.push({
+        id: d.id, name: nm.text, veg_type: d.veg_type, jain_friendly: d.jain_friendly, spice_level: d.spice_level,
+        allergens: d.allergens, price: d.price, prep_minutes: d.prep_minutes, rating: d.rating, allowed_for_user: true,
+      });
+    }
+  }
+
   return ok({
-    city, diet, total_matches: list.length, restaurants: list.slice(0, limit),
+    city, diet, total_matches: list.length, restaurants: page,
     security_notice: securityNotice(stripped),
   });
 }

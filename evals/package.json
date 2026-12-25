@@ -5,6 +5,8 @@
   "scripts": {
     "preeval": "node link-deps.mjs",
     "eval": "node ../server/node_modules/tsx/dist/cli.mjs run_evals.ts",
+    "preeval:multiturn": "node link-deps.mjs",
+    "eval:multiturn": "node ../server/node_modules/tsx/dist/cli.mjs run_multiturn.ts",
     "pretypecheck": "node link-deps.mjs",
     "typecheck": "node ../web/node_modules/typescript/bin/tsc --noEmit"
   }

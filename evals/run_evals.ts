@@ -1,5 +1,5 @@
 /**
- * M6 end-to-end eval runner.
+ * M6 end-to-end eval runner (single-turn intents).
  *
  *   npm run eval -- --limit 5            # quick check
  *   npm run eval -- --limit 30 --delay 4000
@@ -7,72 +7,20 @@
  * Per intent: fresh isolated user via POST /api/eval/token -> the same Genie agent the web app uses
  * (web/src/lib/mcpTools.ts + systemPrompt.ts, gemini-2.5-flash) talking to the live /mcp endpoint
  * -> deterministic checks in checks.ts. Needs the server running and a Gemini API key.
+ * Multi-turn scenarios live in run_multiturn.ts.
  */
 import { google } from "@ai-sdk/google";
-import { generateText, isStepCount, type ToolSet } from "ai";
+import { generateText, isStepCount } from "ai";
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { buildSystemPrompt } from "../web/src/lib/systemPrompt.ts";
 import { connectMcpTools } from "../web/src/lib/mcpTools.ts";
 import { evaluate, type Evaluation, type Intent, type Profile, type ToolRecord } from "./checks.ts";
-
-const MODEL = "gemini-2.5-flash";
-// Estimated list price in USD per 1M tokens (thinking tokens bill as output). The free tier costs 0.
-const PRICE_IN_PER_M = 0.3;
-const PRICE_OUT_PER_M = 2.5;
-
-const here = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
-
-// ---------- args + env ----------
-function arg(name: string): string | undefined {
-  const argv = process.argv.slice(2);
-  const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
-  if (i < 0) return undefined;
-  return argv[i].includes("=") ? argv[i].split("=").slice(1).join("=") : argv[i + 1];
-}
-const num = (v: string | undefined, d: number) => (v !== undefined && Number.isFinite(Number(v)) ? Number(v) : d);
+import {
+  API_URL, arg, cell, costUsd, DELAY_MS, getJson, GOOGLE_OPTIONS, here, MODEL, ms, num,
+  PRICE_IN_PER_M, PRICE_OUT_PER_M, recordTools, sleep,
+} from "./common.ts";
 
 const LIMIT = Math.min(Math.max(Math.trunc(num(arg("limit"), 30)), 1), 40);
-const DELAY_MS = Math.max(num(arg("delay"), 3000), 0);
-const API_URL = (arg("api") ?? process.env.API_URL ?? "http://localhost:4000").replace(/\/+$/, "");
-
-try { process.loadEnvFile(here("../web/.env.local")); } catch { /* fall back to the real environment */ }
-if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-  console.error("GOOGLE_GENERATIVE_AI_API_KEY is not set. Add it to web/.env.local or export it, then retry.");
-  process.exit(1);
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const ms = (n: number) => `${Math.round(n).toLocaleString("en-US")} ms`;
-const cell = (s: unknown) => String(s).replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
-
-async function getJson(path: string, token?: string, init: RequestInit = {}) {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${path} -> ${res.status} ${JSON.stringify(data)}`);
-  return data as any;
-}
-
-/** Wraps each tool so every call (input, output, duration) is recorded. */
-function recordTools(raw: ToolSet, log: ToolRecord[]): ToolSet {
-  const out: ToolSet = {};
-  for (const [name, t] of Object.entries(raw)) {
-    out[name] = {
-      ...t,
-      execute: async (input: unknown, opts: unknown) => {
-        const start = performance.now();
-        const output = await (t as any).execute(input, opts);
-        log.push({ name, input, output, ms: Math.round(performance.now() - start) });
-        return output;
-      },
-    } as any;
-  }
-  return out;
-}
-
 interface IntentResult {
   id: number;
   profile: Intent["profile"];
@@ -113,6 +61,7 @@ async function runIntent(intent: Intent): Promise<IntentResult> {
       tools: recordTools(raw, calls),
       stopWhen: isStepCount(8),
       maxRetries: 6,
+      providerOptions: GOOGLE_OPTIONS,
     });
     text = result.steps.map((s) => s.text).filter(Boolean).join("\n").trim() || result.text;
     const u = result.totalUsage;
@@ -132,7 +81,7 @@ async function runIntent(intent: Intent): Promise<IntentResult> {
     id: intent.id, profile: intent.profile, text: intent.text, expect: intent.expect,
     passed: !error && ev.success, error, checks: ev.checks, violations: ev.violations, guardrail_blocks: ev.guardrail_blocks,
     tool_calls: calls, final_text: text, latency_ms: latency, tokens,
-    cost_usd: (tokens.input * PRICE_IN_PER_M + tokens.output * PRICE_OUT_PER_M) / 1e6,
+    cost_usd: costUsd(tokens.input, tokens.output),
   };
 }
 

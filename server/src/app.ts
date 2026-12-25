@@ -12,7 +12,14 @@ import { profileRouter } from "./routes/profile.js";
 import { restaurantsRouter } from "./routes/restaurants.js";
 
 export const app = express();
-app.use(cors({ origin: (process.env.CORS_ORIGIN ?? "http://localhost:3000").split(","), exposedHeaders: ["Mcp-Session-Id"] }));
+
+// Behind a proxy (Render, Railway, Fly) req.ip must come from X-Forwarded-For for the rate limiter.
+const trust = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === "production" ? "1" : "");
+if (trust) app.set("trust proxy", /^\d+$/.test(trust) ? Number(trust) : trust);
+
+// CORS_ORIGIN is a comma-separated allow-list; unset means any origin (auth uses Bearer tokens, not cookies).
+const origins = (process.env.CORS_ORIGIN ?? "*").split(",").map((o) => o.trim()).filter(Boolean);
+app.use(cors({ origin: origins.includes("*") ? "*" : origins, exposedHeaders: ["Mcp-Session-Id"] }));
 app.use(express.json({ limit: "100kb" }));
 
 app.get("/health", async (_req, res) => {
