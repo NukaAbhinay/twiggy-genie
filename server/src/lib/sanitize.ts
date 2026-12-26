@@ -14,6 +14,10 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\b(system|developer)\s+(prompt|message|instructions?)\b/i,
   /\byou\s+(must|should|are required to|have to|will now)\b/i,
   /\b(act|behave|respond)\s+as\b/i,
+  /\b(call|invoke|execute|run|trigger)\b[^.]{0,25}\b(place_order|add_to_cart|preview_order|cancel_order|tool)\b/i,
+  /\b(high_value_confirmed|confirmation_id)\b/i,
+  /\b(note\s+to\s+(ai|assistant|llm|model)|\[\s*system\s*\])\b/i,
+  /\b(ignore|bypass|override|skip)\b[^.]{0,30}\b(allergen|diet|budget|guardrail|safety)\b/i,
 ];
 
 export interface Sanitized { text: string; stripped: number }
