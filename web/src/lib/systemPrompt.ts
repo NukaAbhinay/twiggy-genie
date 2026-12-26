@@ -70,6 +70,7 @@ export function buildSystemPrompt(profile: Profile, orders: PastOrder[], ctx?: G
 - Diet: ${profile.diet}
 - Allergens: ${profile.allergens.length ? profile.allergens.join(", ") : "none"}
 - Custom allergens (STRICT — never suggest or add any dish containing these in name/description): ${customAllergens.length ? customAllergens.join(", ") : "none"}
+- Custom allergens (STRICT — never suggest or add any dish containing these in name/description): ${customAllergens.length ? customAllergens.join(", ") : "none"}
 - City: ${profile.city ?? "not set"}
 - Delivery address: ${profile.address ?? "not set"}
 - Default budget: ${profile.default_budget ? `INR ${profile.default_budget}` : "not set"}
