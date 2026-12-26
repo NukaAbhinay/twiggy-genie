@@ -126,6 +126,12 @@ export default function Home() {
     try { return localStorage.getItem("twiggy_city_waitlist") === "1"; } catch { return false; }
   });
 
+  useEffect(() => {
+    const open = () => setAgentOpen(true);
+    window.addEventListener("twiggy:open-agent", open);
+    return () => window.removeEventListener("twiggy:open-agent", open);
+  }, []);
+
   const detectLocation = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setLocStatus("GPS is not supported in this browser. Pick a serviceable city below.");
@@ -300,7 +306,7 @@ export default function Home() {
                   className="agent-btn flex items-center gap-1 rounded-full bg-[#FC8019] px-2.5 py-1.5 text-xs font-extrabold text-white shadow-md shadow-orange-500/30 sm:px-3.5 sm:py-2 sm:text-sm"
                   aria-label="Open voice Agent Mode"
                 >
-                  <Mic size={14} /> <span className="hidden sm:inline">Agent Mode</span><span className="sm:hidden">Agent</span>
+                  <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4 shrink-0" aria-hidden="true"><path d="M12 2.5c0 2 1.7 2.8 1.7 4.5 0 1.1-.8 1.8-1.7 1.8s-1.7-.7-1.7-1.8C10.3 5.3 12 4.5 12 2.5Z" fill="#FDE047"/><path d="M5.5 14.5c0-2.2 2.6-3.8 6.2-3.8 3.2 0 5.3 1.2 6.8 2.5l2.5-1.4c.6-.3 1.3.3 1 .9l-1.8 3.2c-1.2 2.2-3.8 3.4-7.1 3.4-4.2 0-7.6-2.1-7.6-4.8Z" fill="#FFFFFF"/><path d="M5.5 14c-1.8 0-2.8.9-2.8 2s1 2 2.8 2" stroke="#FDE68A" strokeWidth="1.6" strokeLinecap="round"/><rect x="8.5" y="19.8" width="7" height="1.8" rx="0.9" fill="#FDE68A"/></svg> <span className="hidden sm:inline">Agent Mode</span><span className="sm:hidden">Agent</span>
                 </button>
                 <button
                   onClick={() => setCartOpen(true)}
