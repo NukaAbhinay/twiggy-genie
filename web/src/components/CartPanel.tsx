@@ -3,6 +3,7 @@
 import { ArrowRight, CheckCircle2, Clock, Lock, MapPin, Minus, Plus, ShoppingBag, Sparkles, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { api, type Cart, type User } from "@/lib/api";
+import { findCustomAllergenConflict, useCustomAllergens } from "@/lib/customAllergens";
 import { dishCuisine, dishPhoto } from "@/lib/foodVisuals";
 import { VegMark } from "./ChatCards";
 import { FoodImage } from "./FoodImage";
@@ -60,6 +61,10 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
   const [needsAddress, setNeedsAddress] = useState(false);
   const [addrInput, setAddrInput] = useState("");
 
+  const customAllergens = useCustomAllergens();
+  const cartCustomConflict = (cart?.items ?? [])
+    .map((i) => ({ name: i.name, hit: findCustomAllergenConflict(i.name, null, customAllergens) }))
+    .find((x) => x.hit);
   const activeCity = user?.city ?? "Bengaluru";
   const cityInfo = CITY_INFO[activeCity] ?? CITY_INFO.Bengaluru;
 
@@ -102,6 +107,10 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
   }
 
   async function startManualPreview() {
+    if (cartCustomConflict) {
+      setError(`Blocked: "${cartCustomConflict.name}" contains your custom allergen "${cartCustomConflict.hit}". Remove it to continue.`);
+      return;
+    }
     if (!hasValidCityAddress()) {
       setNeedsAddress(true);
       setError(null);
@@ -186,6 +195,11 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
             </span>
             <button onClick={() => setPlacedOrderId(null)} className="text-[11px] font-semibold text-stone-500 hover:text-stone-800">Hide tracker</button>
           </div>
+          {customAllergens.length > 0 && (
+            <p className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 ring-1 ring-amber-200">
+              {"\u{1F6E1}\uFE0F"} Kitchen &amp; Delivery Allergen Note: Strictly NO {customAllergens.join(", ")}
+            </p>
+          )}
           <OrderTracker orderId={placedOrderId} token={token} />
         </div>
       )}
@@ -238,6 +252,16 @@ export function CartPanel({ token, cart, onCart, onCheckout, onGroup, onOrderPla
             {cart.requires_high_value_confirm && (
               <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200">
                 Above {"\u20B9"}2,000: requires explicit double confirmation before ordering.
+              </p>
+            )}
+            {cartCustomConflict && (
+              <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 ring-1 ring-red-200">
+                {"\u{1F6E1}\uFE0F"} Blocked: &ldquo;{cartCustomConflict.name}&rdquo; contains your custom allergen &ldquo;{cartCustomConflict.hit}&rdquo;. Remove it before ordering.
+              </p>
+            )}
+            {customAllergens.length > 0 && !cartCustomConflict && (
+              <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                {"\u{1F6E1}\uFE0F"} Kitchen &amp; delivery note attached: Strictly NO {customAllergens.join(", ")}
               </p>
             )}
             {cart.budget_warning && (

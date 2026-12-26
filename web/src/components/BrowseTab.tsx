@@ -6,6 +6,7 @@ import { api, CITIES, unwrapCatalog, type MenuData, type RestaurantSummary, type
 import { CUISINE_NAMES, foodPhoto } from "@/lib/foodVisuals";
 import { useGenieContext } from "@/lib/useGenieContext";
 import { DishCard, RestaurantCard } from "./ChatCards";
+import { findCustomAllergenConflict, useCustomAllergens } from "@/lib/customAllergens";
 import { FoodImage } from "./FoodImage";
 import { HeroBanner } from "./HeroBanner";
 import { GuardrailBadge } from "./ToolTrace";
@@ -32,6 +33,7 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
 }) {
   const [menu, setMenu] = useState<MenuData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const customAllergens = useCustomAllergens();
   const [onlyMine, setOnlyMine] = useState(false);
 
   useEffect(() => {
@@ -84,7 +86,19 @@ function MenuSheet({ id, token, user, onClose, onCart, onAsk, onGroup, onOpenCar
           {menu && !menu.can_order && (
             <p className="rounded-lg bg-stone-200 px-3 py-2 text-sm font-medium text-stone-700">This restaurant is closed, so items cannot be added right now.</p>
           )}
-          {menu && dishes.map((d) => <DishCard key={d.id} dish={d} user={user} cuisine={cuisine} canOrder={menu.can_order} onAdded={onCart} />)}
+          {menu && dishes.map((d) => {
+            const customHit = findCustomAllergenConflict(d.name, (d as { description?: string }).description, customAllergens);
+            return (
+              <div key={d.id} className="space-y-1">
+                {customHit && (
+                  <p className="rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 ring-1 ring-red-200">
+                    {"\u{1F6E1}\uFE0F"} Blocked: contains your custom allergen &ldquo;{customHit}&rdquo;
+                  </p>
+                )}
+                <DishCard dish={d} user={user} cuisine={cuisine} canOrder={menu.can_order && !customHit} onAdded={onCart} />
+              </div>
+            );
+          })}
         </div>
 
         {menu && (
@@ -130,6 +144,7 @@ export function BrowseTab({ token, user, onCart, onAskGenie, onCombo, onGroup, o
   const [data, setData] = useState<SearchData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const customAllergens = useCustomAllergens();
   const [selected, setSelected] = useState<string | null>(null);
 
   const allergensKey = user.allergens.join(",");

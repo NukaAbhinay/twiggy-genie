@@ -5,6 +5,7 @@ import {
 } from "ai";
 import { getGenieContext } from "@/lib/context";
 import { connectMcpTools } from "@/lib/mcpTools";
+import { extractAllergensFromText } from "@/lib/customAllergens";
 import { buildSystemPrompt } from "@/lib/systemPrompt";
 
 export const maxDuration = 60;
@@ -113,6 +114,9 @@ export async function POST(req: Request) {
   const { messages, voiceMode } = (await req.json()) as { messages: UIMessage[]; voiceMode?: boolean };
   const voice = voiceMode === true;
   const safeMessages = sanitizeUiMessages(messages);
+  const headerCustom = (req.headers.get("x-custom-allergens") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const lastUserText = [...safeMessages].reverse().find((m) => m.role === "user")?.parts.filter((p) => p.type === "text").map((p) => (p as { text: string }).text).join(" ") ?? "";
+  const customAllergens = [...new Set([...headerCustom, ...extractAllergensFromText(lastUserText)])];
 
   let profile, orders;
   try {
@@ -132,7 +136,7 @@ export async function POST(req: Request) {
   ]);
 
   const { stream, model } = await streamWithFallback({
-    instructions: buildSystemPrompt(user, orders.data ?? [], context, voice),
+    instructions: buildSystemPrompt(user, orders.data ?? [], context, voice, customAllergens),
     messages: await convertToModelMessages(safeMessages, { tools }),
     tools,
     stopWhen: isStepCount(8),
