@@ -5,7 +5,27 @@ import {
 } from "ai";
 import { getGenieContext } from "@/lib/context";
 import { connectMcpTools } from "@/lib/mcpTools";
-import { extractAllergensFromText } from "@/lib/customAllergens";
+const ALLERGEN_STOP = new Set(["food", "foods", "stuff", "things", "it", "them", "this", "that", "anything", "something", "some", "very", "really", "also", "please", "pls", "too"]);
+function extractAllergensFromText(text: string): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  const patterns = [
+    /\ballergic\s+to\s+([a-z][a-z\s,-]{1,40}?)(?:[.!?;]|$|\bso\b|\bplease\b|\bbut\b|\bfor\b|\band\s+i\b)/gi,
+    /\b(?:have|got)\s+(?:a|an)?\s*([a-z][a-z\s-]{1,24}?)\s+allerg(?:y|ies)\b/gi,
+    /\badd\s+([a-z][a-z\s,-]{1,32}?)\s+to\s+(?:my\s+)?allergens?\b/gi,
+    /\b([a-z][a-z\s-]{1,24}?)\s+se\s+allergy\b/gi,
+  ];
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      for (const piece of (m[1] || "").split(/,|\band\b|\bor\b|\&/i)) {
+        const clean = piece.toLowerCase().replace(/[^a-z\s-]/g, " ").replace(/\s+/g, " ").trim().replace(/^(the|my|any|all)\s+/, "").trim();
+        if (clean.length >= 2 && clean.length <= 24 && !ALLERGEN_STOP.has(clean)) found.push(clean);
+      }
+    }
+  }
+  return [...new Set(found)];
+}
 import { buildSystemPrompt } from "@/lib/systemPrompt";
 
 export const maxDuration = 60;
